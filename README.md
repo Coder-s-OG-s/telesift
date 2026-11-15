@@ -25,6 +25,7 @@
 - [FAQ](#faq)
 - [Open questions](#open-questions)
 - [References](#references)
+- [Maintainers](#maintainers)
 - [License](#license)
 
 ---
@@ -322,6 +323,16 @@ Not yet. The aim is to apply to the CNCF Sandbox or to contribute it to OpenTele
 - [CNCF Sandbox applications](https://github.com/cncf/sandbox)
 - [Grafana Adaptive Metrics FAQ](https://grafana.com/blog/managing-prometheus-cardinality-in-grafana-cloud-adaptive-metrics-faq/)
 - [Tero policy specification](https://github.com/usetero/policy)
+
+## Maintainers
+
+telesift is owned and maintained by:
+
+- **Ayush Patel** ([@Ayush-Patel-56](https://github.com/Ayush-Patel-56))
+- **Siddhartha Singh** ([@Siddhartha-singh01](https://github.com/Siddhartha-singh01))
+- **Monika Jakhar** ([@jakharmonika364](https://github.com/jakharmonika364))
+
+See [MAINTAINERS.md](MAINTAINERS.md) and [GOVERNANCE.md](GOVERNANCE.md).
 
 ## License
 
