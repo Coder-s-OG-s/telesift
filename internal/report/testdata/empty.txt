@@ -1,0 +1,8 @@
+Scanned 0 metrics (0 active series)
+Consumers found: none
+
+UNUSED METRICS (no consumer found)
+  none
+
+UNUSED LABELS (metric is used, label is not)
+  none
