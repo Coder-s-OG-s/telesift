@@ -1,0 +1,54 @@
+BINARY  := telesift
+PKG     := github.com/Coder-s-OG-s/telesift
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+LDFLAGS := -s -w \
+	-X $(PKG)/internal/version.Version=$(VERSION) \
+	-X $(PKG)/internal/version.Commit=$(COMMIT) \
+	-X $(PKG)/internal/version.Date=$(DATE)
+
+.PHONY: all build test cover fmt vet lint tidy check clean
+
+all: check build
+
+## build: compile the telesift binary into bin/
+build:
+	go build -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/telesift
+
+## test: run all tests with the race detector
+test:
+	go test -race ./...
+
+## cover: run tests and open the coverage report
+cover:
+	go test -coverprofile=coverage.out ./...
+	go tool cover -html=coverage.out
+
+## fmt: format all Go code
+fmt:
+	gofmt -w .
+
+## vet: run go vet
+vet:
+	go vet ./...
+
+## lint: run golangci-lint (install: https://golangci-lint.run/welcome/install/)
+lint:
+	golangci-lint run
+
+## tidy: tidy go.mod and go.sum
+tidy:
+	go mod tidy
+
+## check: everything CI runs, except the DCO check
+check: vet lint test
+	@test -z "$$(gofmt -l .)" || (echo "Run 'make fmt'"; gofmt -l .; exit 1)
+
+## clean: remove build output
+clean:
+	rm -rf bin coverage.out
+
+## help: list targets
+help:
+	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/## //'

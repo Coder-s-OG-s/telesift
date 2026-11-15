@@ -20,6 +20,7 @@
 - [Goals and non-goals](#goals-and-non-goals)
 - [Roadmap](#roadmap)
 - [Planned repository layout](#planned-repository-layout)
+- [Building from source](#building-from-source)
 - [Contributing](#contributing)
 - [FAQ](#faq)
 - [Open questions](#open-questions)
@@ -240,9 +241,25 @@ type Scanner interface {
 // An Emitter writes recommendations in a format an enforcer understands.
 type Emitter interface {
     Name() string
-    Emit(ctx context.Context, recs []Recommendation, w io.Writer) error
+    Emit(ctx context.Context, recs []Recommendation, w io.Writer) (skipped int, err error)
 }
 ```
+
+The interfaces, the usage graph, a first recommender and the OTEP 4738 emitter are already in `pkg/`. The scanners and inventories in the tree above are not written yet.
+
+## Building from source
+
+You need [Go](https://go.dev/dl/) 1.25 or later.
+
+```bash
+git clone https://github.com/Coder-s-OG-s/telesift.git
+cd telesift
+make build              # or: go build -o bin/telesift ./cmd/telesift
+./bin/telesift version
+make check              # vet, lint, tests and format check, the same as CI
+```
+
+`telesift scan` and `telesift recommend` exist but return "not implemented yet" until the MVP lands.
 
 ## Contributing
 
@@ -263,7 +280,7 @@ The project is brand new, so this is the best time to shape it. All help is welc
 - Discuss larger changes in an issue before opening a pull request.
 - Be kind. The project follows the [CNCF Code of Conduct](https://github.com/cncf/foundation/blob/main/code-of-conduct.md).
 
-`CONTRIBUTING.md`, `GOVERNANCE.md` and `SECURITY.md` will be added as the first code lands.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before your first pull request. Every commit must be signed off (`git commit -s`) under the [Developer Certificate of Origin](https://developercertificate.org/), and a CI check enforces it. See also [GOVERNANCE.md](GOVERNANCE.md), [MAINTAINERS.md](MAINTAINERS.md) and [SECURITY.md](SECURITY.md).
 
 ## FAQ
 
@@ -308,4 +325,4 @@ Not yet. The aim is to apply to the CNCF Sandbox or to contribute it to OpenTele
 
 ## License
 
-Apache License 2.0 (a `LICENSE` file will be added with the first commit).
+Apache License 2.0. See [LICENSE](LICENSE).
