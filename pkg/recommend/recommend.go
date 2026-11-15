@@ -39,10 +39,31 @@ type Recommendation struct {
 	Reason string `json:"reason"`
 }
 
-// Recommend returns the safe cuts for g, sorted by kind, metric and label.
+// Recommend returns the safe cuts for g with DefaultOptions, sorted by kind,
+// metric and label.
 func Recommend(g *graph.Graph) []Recommendation {
+	recs, err := WithOptions(g, DefaultOptions())
+	if err != nil {
+		// DefaultProtect is fixed and covered by tests, so this cannot happen.
+		panic(err)
+	}
+	return recs
+}
+
+// WithOptions returns the safe cuts for g, sorted by kind, metric and label.
+// It returns an error if a protect entry is not a valid pattern, rather than
+// running without it.
+func WithOptions(g *graph.Graph, opts Options) ([]Recommendation, error) {
+	protected, err := newProtector(opts.Protect)
+	if err != nil {
+		return nil, err
+	}
+
 	var out []Recommendation
 	for _, m := range g.Metrics() {
+		if protected.matches(m.Name) {
+			continue
+		}
 		if len(g.ConsumersOf(m.Name)) == 0 {
 			out = append(out, Recommendation{
 				ID:          "drop-metric-" + slug(m.Name),
@@ -82,7 +103,7 @@ func Recommend(g *graph.Graph) []Recommendation {
 		}
 		return a.Label < b.Label
 	})
-	return out
+	return out, nil
 }
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
