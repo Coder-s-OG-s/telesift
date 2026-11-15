@@ -1,0 +1,39 @@
+name: New scanner or emitter
+description: Propose support for a new source of usage data or a new output format
+labels: [scanner, needs-triage]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of plug-in?
+      options:
+        - Consumer scanner (reads dashboards, rules, SLOs or queries)
+        - Producer inventory (reads what telemetry exists)
+        - Emitter (writes policies or rules)
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: Tool or format
+      description: For example Perses, Loki ruler, OpenSLO, Fluent Bit.
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Where does the data come from?
+      description: API endpoints, file formats or CRDs, with links to their docs.
+    validations:
+      required: true
+  - type: textarea
+    id: tricky
+    attributes:
+      label: Tricky cases
+      description: Template variables, regex matchers or anything else that could make telesift miss a real use.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I'd like to build this
