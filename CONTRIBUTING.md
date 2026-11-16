@@ -58,9 +58,12 @@ golangci-lint run
 
 ## Project layout
 
+[docs/architecture.md](docs/architecture.md) explains how the pieces fit together, how a scan flows through them, and where the code enforces the golden rule. Read it before writing a scanner, inventory or emitter.
+
 ```text
 cmd/telesift/         CLI entry point
 internal/cli/         Command definitions (cobra)
+internal/report/      Scan report (text and JSON)
 internal/version/     Build information
 pkg/graph/            Usage graph: producers, consumers and the links between them
 pkg/inventory/        Producer inventory interface (what exists)

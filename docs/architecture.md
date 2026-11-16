@@ -1,0 +1,97 @@
+# Architecture
+
+This page is a map of the telesift code: what each package does, how a scan flows through them, and where the code keeps telesift from recommending a cut that would break something.
+
+If you want to add a scanner, inventory or emitter, read [How a scan flows](#how-a-scan-flows) and [Where to add things](#where-to-add-things), then the [scanner guide in CONTRIBUTING.md](../CONTRIBUTING.md#writing-a-scanner).
+
+## The idea in one paragraph
+
+telesift compares two lists. **Producers** are the telemetry that exists: metrics, their series and labels. **Consumers** are everything that reads telemetry: dashboard panels, alert and recording rules, SLOs and logged queries. The **usage graph** links each consumer to the telemetry it references. Anything with no links is a candidate to cut, and telesift writes those cuts as policy files for a human to review. telesift never drops data itself.
+
+## How a scan flows
+
+```mermaid
+flowchart LR
+    subgraph sources [Sources]
+        PROM[(Prometheus)]
+        FILES["Rule files, dashboards,<br/>SLO specs, query logs"]
+    end
+
+    INV["pkg/inventory<br/>what exists"]
+    SCAN["pkg/scanner<br/>what is used"]
+    PROMQL["pkg/promql<br/>PromQL to refs (planned)"]
+    GRAPH["pkg/graph<br/>usage graph"]
+    REC["pkg/recommend<br/>safe cuts"]
+    REPORT["internal/report<br/>text or JSON report"]
+    EMIT["pkg/emit<br/>policy files"]
+
+    PROM --> INV
+    FILES --> SCAN
+    SCAN --> PROMQL
+    PROMQL --> SCAN
+    INV -- Metric --> GRAPH
+    SCAN -- Consumer --> GRAPH
+    GRAPH --> REC
+    REC -- Recommendation --> REPORT
+    REC -- Recommendation --> EMIT
+```
+
+1. **Inventories** (`pkg/inventory`) ask a backend what exists and return `graph.Metric` values: name, series count, and distinct values per label.
+2. **Scanners** (`pkg/scanner`) read sources that use telemetry and return `graph.Consumer` values. Each consumer holds `graph.Ref`s: which metric it references and which labels it reads. Most sources hold PromQL, which the planned `pkg/promql` package will turn into refs.
+3. **The graph** (`pkg/graph`) stores both and answers questions such as "who references this metric?" (`ConsumersOf`) and "which of its labels are read?" (`LabelsUsed`). It can be saved to and loaded from JSON.
+4. **The recommender** (`pkg/recommend`) walks the graph and proposes cuts: `drop_metric` for metrics nothing references, and `drop_label` for labels no consumer of a used metric reads.
+5. **Output:** `internal/report` prints the scan report; emitters in `pkg/emit` write the recommendations as files an enforcer understands, such as OpenTelemetry Telemetry Policies.
+
+The commands in `internal/cli` wire these steps together. `telesift scan` and `telesift recommend` are still being built; see the [v0.0.1 roadmap](https://github.com/Coder-s-OG-s/telesift/issues/33).
+
+## Packages
+
+| Package | Responsibility | Key types and functions |
+| --- | --- | --- |
+| `cmd/telesift` | Program entry point; only calls `internal/cli` | `main` |
+| `internal/cli` | Command-line commands (cobra) | `NewRootCommand` |
+| `internal/report` | Builds and renders the scan report | `Build`, `Write`, `Report` |
+| `internal/version` | Build information set with `-ldflags` | `Version`, `String` |
+| `pkg/graph` | The usage graph and its JSON form | `Graph`, `Metric`, `Consumer`, `Ref`, `ReadJSON` |
+| `pkg/inventory` | Interface for producer inventories | `Inventory` |
+| `pkg/scanner` | Interface for consumer scanners | `Scanner` |
+| `pkg/recommend` | Turns a graph into safe cuts | `Recommend`, `WithOptions`, `Options`, `DefaultProtect` |
+| `pkg/emit` | Interface for output formats | `Emitter` |
+| `pkg/emit/otelpolicy` | Writes OTEP 4738 Telemetry Policies | `Emitter`, `Policies` |
+
+Code under `pkg/` is meant to be reusable by other projects, so changes to its exported API need extra care (see [GOVERNANCE.md](../GOVERNANCE.md)). Code under `internal/` can change freely.
+
+## The golden rule in code
+
+> When in doubt, count it as used. A missed saving is fine; a silenced alert is not.
+
+These are the places the code enforces it. A change that weakens any of them needs a strong reason and a test.
+
+| Where | What it does |
+| --- | --- |
+| `graph.Ref.NamePattern` | A scanner that can't resolve a metric name exactly records a pattern instead of guessing. |
+| `graph.Ref` matching | An invalid pattern matches **every** metric rather than none. |
+| `Graph.LabelsUsed` | A pattern reference or `AllLabels` means every label of the metric counts as read. |
+| `recommend.WithOptions` | Only metrics with zero consumers get `drop_metric`; `drop_label` is skipped if any consumer may read all labels. |
+| `recommend.DefaultProtect` | `up`, `ALERTS`, `ALERTS_FOR_STATE` and `scrape_.*` are never recommended, even when unused. |
+| Protect list parsing | An invalid protect entry is an error, so telesift never runs without a protection the user asked for. |
+| `otelpolicy` emitter | Recommendations the format can't express safely are skipped and counted, not approximated. |
+
+## Where to add things
+
+| You want to… | Add it here | Implement |
+| --- | --- | --- |
+| Read a new dashboard tool, rule format, SLO format or query log | `pkg/scanner/<name>/` | `scanner.Scanner` |
+| Read what exists from a new backend | `pkg/inventory/<name>/` | `inventory.Inventory` |
+| Write a new output format | `pkg/emit/<name>/` | `emit.Emitter` |
+| Add test inputs | `testdata/corpus/<source>/` | an input file plus `<name>.expected.json` |
+| Add a command | `internal/cli/` | a `new<Name>Command` added in `NewRootCommand` |
+
+Consumer IDs are prefixed with the scanner name, for example `grafana:<dashboard uid>/panel/<panel id>`, so a reader can tell where a consumer came from.
+
+## Testing
+
+- Unit tests sit next to the code (`*_test.go`) and are table-driven where possible.
+- Output that users read is checked with golden files in a `testdata/` directory next to the test. Regenerate them with `-update`, for example `go test ./internal/report -update`, and review the diff.
+- The shared corpus in `testdata/corpus/` will drive conformance tests that check scanners never miss a real use.
+- CI runs the same checks as `make check` on Linux, macOS and Windows, plus a DCO sign-off check.
