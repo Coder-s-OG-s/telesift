@@ -1,6 +1,6 @@
 name: New scanner or emitter
 description: Propose support for a new source of usage data or a new output format
-labels: [scanner, needs-triage]
+labels: [kind/feature, area/scanner, needs-triage]
 body:
   - type: dropdown
     id: kind
