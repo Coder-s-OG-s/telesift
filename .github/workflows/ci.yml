@@ -31,7 +31,9 @@ jobs:
         run: go build ./...
 
       # The race detector needs cgo, which Windows runners don't set up by default.
+      # bash on every OS: PowerShell would split -coverprofile=coverage.out in two.
       - name: Test
+        shell: bash
         run: go test ${{ matrix.os != 'windows-latest' && '-race' || '' }} -coverprofile=coverage.out ./...
 
       - name: Coverage summary
