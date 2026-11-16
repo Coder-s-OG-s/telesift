@@ -11,7 +11,13 @@ package otelpolicy
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"sort"
+
+	"sigs.k8s.io/yaml"
 
 	"github.com/Coder-s-OG-s/telesift/pkg/recommend"
 )
@@ -37,11 +43,35 @@ type MetricMatcher struct {
 	Exact       string `json:"exact,omitempty"`
 }
 
-// Emitter writes policies as a JSON array.
-type Emitter struct{}
+// Format is the encoding the emitter writes.
+type Format string
 
-// New returns an OTEP 4738 policy emitter.
-func New() *Emitter { return &Emitter{} }
+// Supported formats.
+const (
+	// JSON is the default: one JSON array of policies.
+	JSON Format = "json"
+	// YAML writes a YAML sequence of policies, with the same field names as
+	// JSON. The OTEP 4738 reference examples use YAML.
+	YAML Format = "yaml"
+)
+
+// Emitter writes policies as a JSON array or a YAML sequence.
+type Emitter struct {
+	format Format
+}
+
+// New returns an OTEP 4738 policy emitter that writes JSON.
+func New() *Emitter { return &Emitter{format: JSON} }
+
+// NewWithFormat returns an emitter that writes the given format.
+func NewWithFormat(f Format) (*Emitter, error) {
+	switch f {
+	case JSON, YAML:
+		return &Emitter{format: f}, nil
+	default:
+		return nil, fmt.Errorf("otelpolicy: unknown format %q (want %q or %q)", f, JSON, YAML)
+	}
+}
 
 // Name implements emit.Emitter.
 func (*Emitter) Name() string { return "otelpolicy" }
@@ -69,9 +99,55 @@ func Policies(recs []recommend.Recommendation) (policies []Policy, skipped int) 
 }
 
 // Emit implements emit.Emitter.
-func (*Emitter) Emit(_ context.Context, recs []recommend.Recommendation, w io.Writer) (int, error) {
+func (e *Emitter) Emit(_ context.Context, recs []recommend.Recommendation, w io.Writer) (int, error) {
 	policies, skipped := Policies(recs)
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return skipped, enc.Encode(policies)
+	b, err := e.encode(policies)
+	if err != nil {
+		return skipped, err
+	}
+	_, err = w.Write(b)
+	return skipped, err
+}
+
+// WriteDir writes one file per policy into dir, named "<policy id>.json" or
+// "<policy id>.yaml", creating dir if needed. Existing files with the same
+// names are replaced. It returns the paths written, sorted by policy ID, and
+// how many recommendations were skipped.
+func (e *Emitter) WriteDir(dir string, recs []recommend.Recommendation) (paths []string, skipped int, err error) {
+	policies, skipped := Policies(recs)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, skipped, fmt.Errorf("otelpolicy: %w", err)
+	}
+
+	sort.Slice(policies, func(i, j int) bool { return policies[i].ID < policies[j].ID })
+	for _, p := range policies {
+		b, err := e.encode(p)
+		if err != nil {
+			return paths, skipped, err
+		}
+		path := filepath.Join(dir, p.ID+"."+string(e.format))
+		if err := os.WriteFile(path, b, 0o644); err != nil {
+			return paths, skipped, fmt.Errorf("otelpolicy: %w", err)
+		}
+		paths = append(paths, path)
+	}
+	return paths, skipped, nil
+}
+
+// encode renders v in the emitter's format, ending with a newline.
+func (e *Emitter) encode(v any) ([]byte, error) {
+	switch e.format {
+	case YAML:
+		b, err := yaml.Marshal(v)
+		if err != nil {
+			return nil, fmt.Errorf("otelpolicy: encode YAML: %w", err)
+		}
+		return b, nil
+	default:
+		b, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			return nil, fmt.Errorf("otelpolicy: encode JSON: %w", err)
+		}
+		return append(b, '\n'), nil
+	}
 }
