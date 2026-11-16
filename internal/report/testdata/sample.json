@@ -1,0 +1,29 @@
+{
+  "summary": {
+    "metrics": 4,
+    "series": 121440,
+    "consumers": {
+      "alert_rule": 1,
+      "dashboard": 2,
+      "slo": 1
+    }
+  },
+  "unusedMetrics": [
+    {
+      "metric": "http_client_request_size_bytes_bucket",
+      "series": 61200
+    },
+    {
+      "metric": "go_gc_pauses_seconds_bucket",
+      "series": 18400
+    }
+  ],
+  "unusedLabels": [
+    {
+      "metric": "http_requests_total",
+      "label": "pod",
+      "consumers": 3,
+      "seriesSaved": 0
+    }
+  ]
+}
