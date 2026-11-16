@@ -32,7 +32,11 @@ jobs:
 
       # The race detector needs cgo, which Windows runners don't set up by default.
       - name: Test
-        run: go test ${{ matrix.os != 'windows-latest' && '-race' || '' }} ./...
+        run: go test ${{ matrix.os != 'windows-latest' && '-race' || '' }} -coverprofile=coverage.out ./...
+
+      - name: Coverage summary
+        if: matrix.os == 'ubuntu-latest'
+        run: bash hack/coverage-summary.sh coverage.out >> "$GITHUB_STEP_SUMMARY"
 
   checks:
     name: Formatting, vet and modules
