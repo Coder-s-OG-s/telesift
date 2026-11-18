@@ -31,6 +31,7 @@ telesift is pre-alpha. Most commands are not implemented yet.`,
 		newVersionCommand(),
 		newScanCommand(),
 		newRecommendCommand(),
+		newExplainCommand(),
 	)
 	return root
 }

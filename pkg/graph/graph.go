@@ -145,11 +145,8 @@ func (g *Graph) Consumers() []Consumer {
 func (g *Graph) ConsumersOf(metric string) []Consumer {
 	var out []Consumer
 	for _, c := range g.Consumers() {
-		for _, r := range c.Refs {
-			if r.Signal == SignalMetric && r.matches(metric) {
-				out = append(out, c)
-				break
-			}
+		if c.References(metric) {
+			out = append(out, c)
 		}
 	}
 	return out
@@ -161,17 +158,52 @@ func (g *Graph) ConsumersOf(metric string) []Consumer {
 func (g *Graph) LabelsUsed(metric string) (labels map[string]bool, all bool) {
 	labels = map[string]bool{}
 	for _, c := range g.consumers {
-		for _, r := range c.Refs {
-			if r.Signal != SignalMetric || !r.matches(metric) {
-				continue
-			}
-			if r.AllLabels || r.NamePattern != "" {
-				return labels, true
-			}
-			for _, l := range r.Labels {
-				labels[l] = true
+		ls, cAll := c.LabelsFor(metric)
+		if cAll {
+			return labels, true
+		}
+		for _, l := range ls {
+			labels[l] = true
+		}
+	}
+	return labels, false
+}
+
+// Metric returns the metric with the given name, if the inventory saw it.
+func (g *Graph) Metric(name string) (Metric, bool) {
+	m, ok := g.metrics[name]
+	return m, ok
+}
+
+// References reports whether the consumer references the metric.
+func (c Consumer) References(metric string) bool {
+	for _, r := range c.Refs {
+		if r.Signal == SignalMetric && r.matches(metric) {
+			return true
+		}
+	}
+	return false
+}
+
+// LabelsFor returns the sorted labels of the metric that this consumer reads.
+// all is true when the consumer may depend on every label (an AllLabels or
+// pattern reference); the list is then not meaningful.
+func (c Consumer) LabelsFor(metric string) (labels []string, all bool) {
+	seen := map[string]bool{}
+	for _, r := range c.Refs {
+		if r.Signal != SignalMetric || !r.matches(metric) {
+			continue
+		}
+		if r.AllLabels || r.NamePattern != "" {
+			return nil, true
+		}
+		for _, l := range r.Labels {
+			if !seen[l] {
+				seen[l] = true
+				labels = append(labels, l)
 			}
 		}
 	}
+	sort.Strings(labels)
 	return labels, false
 }

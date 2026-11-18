@@ -85,3 +85,48 @@ func TestAddConsumerValidation(t *testing.T) {
 		t.Error("duplicate ID: want error")
 	}
 }
+
+func TestConsumerLabelsFor(t *testing.T) {
+	c := Consumer{ID: "c", Refs: []Ref{
+		{Signal: SignalMetric, Name: "m", Labels: []string{"pod", "code"}},
+		{Signal: SignalMetric, Name: "m", Labels: []string{"code", "job"}},
+		{Signal: SignalMetric, Name: "other", Labels: []string{"ignored"}},
+	}}
+	labels, all := c.LabelsFor("m")
+	if all {
+		t.Fatal("all = true, want false")
+	}
+	if want := []string{"code", "job", "pod"}; !equalStrings(labels, want) {
+		t.Errorf("LabelsFor(m) = %v, want %v", labels, want)
+	}
+	if !c.References("m") || c.References("missing") {
+		t.Error("References gives the wrong answer")
+	}
+
+	p := Consumer{ID: "p", Refs: []Ref{{Signal: SignalMetric, NamePattern: "m.*"}}}
+	if _, all := p.LabelsFor("m_total"); !all {
+		t.Error("a pattern reference must read all labels")
+	}
+}
+
+func TestGraphMetric(t *testing.T) {
+	g := newTestGraph(t)
+	if m, ok := g.Metric("unused_metric"); !ok || m.Series != 7 {
+		t.Errorf("Metric(unused_metric) = %+v, %v", m, ok)
+	}
+	if _, ok := g.Metric("missing"); ok {
+		t.Error("Metric(missing) found a metric")
+	}
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
