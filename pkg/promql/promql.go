@@ -1,0 +1,232 @@
+// Package promql extracts telemetry references (metrics and labels) from
+// PromQL expressions.
+//
+// Scanners for dashboards, alerting rules, recording rules, SLOs and query logs
+// use package promql to turn PromQL expressions into graph.Ref values.
+package promql
+
+import (
+	"sort"
+
+	"github.com/Coder-s-OG-s/telesift/pkg/graph"
+	"github.com/prometheus/prometheus/model/labels"
+	"github.com/prometheus/prometheus/promql/parser"
+)
+
+// Refs returns the telemetry an expression depends on.
+//
+// For each metric selector in the expression, it determines:
+//   - The metric name (Ref.Name) or pattern (Ref.NamePattern).
+//   - The labels read by matchers, aggregations (by/without), binary operations
+//     (on/ignoring/group_left/group_right), and functions (label_replace/label_join).
+//   - Whether unaggregated labels are retained (Ref.AllLabels).
+//
+// When in doubt, it follows the golden rule: count it as used.
+// If the expression cannot be parsed, an error is returned so callers can treat
+// the consumer as depending on everything.
+func Refs(expr string) ([]graph.Ref, error) {
+	parsed, err := parser.ParseExpr(expr)
+	if err != nil {
+		return nil, err
+	}
+
+	builder := newRefBuilder()
+	v := &astVisitor{builder: builder}
+	if err := parser.Walk(v, parsed, nil); err != nil {
+		return nil, err
+	}
+
+	return builder.build(), nil
+}
+
+type metricRefKey struct {
+	name        string
+	namePattern string
+}
+
+type refAccumulator struct {
+	name        string
+	namePattern string
+	labels      map[string]bool
+	allLabels   bool
+}
+
+type refBuilder struct {
+	refs map[metricRefKey]*refAccumulator
+}
+
+func newRefBuilder() *refBuilder {
+	return &refBuilder{
+		refs: make(map[metricRefKey]*refAccumulator),
+	}
+}
+
+func (b *refBuilder) add(name, namePattern string, lbls []string, allLabels bool) {
+	key := metricRefKey{name: name, namePattern: namePattern}
+	acc, ok := b.refs[key]
+	if !ok {
+		acc = &refAccumulator{
+			name:        name,
+			namePattern: namePattern,
+			labels:      make(map[string]bool),
+		}
+		b.refs[key] = acc
+	}
+	if allLabels {
+		acc.allLabels = true
+	}
+	for _, l := range lbls {
+		acc.labels[l] = true
+	}
+}
+
+func (b *refBuilder) build() []graph.Ref {
+	out := make([]graph.Ref, 0, len(b.refs))
+	for _, acc := range b.refs {
+		var lbls []string
+		for l := range acc.labels {
+			lbls = append(lbls, l)
+		}
+		sort.Strings(lbls)
+
+		ref := graph.Ref{
+			Signal:      graph.SignalMetric,
+			Name:        acc.name,
+			NamePattern: acc.namePattern,
+			Labels:      lbls,
+			AllLabels:   acc.allLabels,
+		}
+		out = append(out, ref)
+	}
+
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].NamePattern < out[j].NamePattern
+	})
+
+	return out
+}
+
+type astVisitor struct {
+	builder *refBuilder
+}
+
+func (v *astVisitor) Visit(node parser.Node, path []parser.Node) (parser.Visitor, error) {
+	if node == nil {
+		return nil, nil
+	}
+
+	vs, ok := node.(*parser.VectorSelector)
+	if !ok {
+		return v, nil
+	}
+
+	var (
+		metricName  string
+		namePattern string
+		readLabels  []string
+	)
+
+	// 1. Extract metric name or pattern, and selector matchers.
+	for _, m := range vs.LabelMatchers {
+		if m.Name == labels.MetricName {
+			switch m.Type {
+			case labels.MatchEqual:
+				metricName = m.Value
+			case labels.MatchRegexp:
+				namePattern = m.Value
+			default:
+				// Negative matchers (!= or !~) can match any metric.
+				// By the golden rule, match everything.
+				namePattern = ".+"
+			}
+		} else {
+			readLabels = append(readLabels, m.Name)
+		}
+	}
+
+	// If no __name__ matcher was provided, use vs.Name if present.
+	if metricName == "" && namePattern == "" {
+		if vs.Name != "" {
+			metricName = vs.Name
+		} else {
+			// A selector with no name at all ({job="api"}) matches every metric.
+			namePattern = ".+"
+		}
+	}
+
+	// Exactly one of Name or NamePattern must be set.
+	if namePattern != "" {
+		metricName = ""
+	}
+
+	// 2. Walk ancestor path to collect labels and check aggregation status.
+	// Pattern references match arbitrarily many metrics and cannot safely
+	// assume unaggregated labels are unused.
+	allLabels := true
+	if namePattern != "" {
+		allLabels = true
+	}
+
+	isAggregated := false
+	for _, ancestor := range path {
+		switch n := ancestor.(type) {
+		case *parser.AggregateExpr:
+			readLabels = append(readLabels, n.Grouping...)
+			if n.Op == parser.COUNT_VALUES {
+				if sl, ok := n.Param.(*parser.StringLiteral); ok && sl.Val != "" {
+					readLabels = append(readLabels, sl.Val)
+				}
+			}
+			// topk and bottomk preserve all original series and labels.
+			// without (...) drops specific labels but preserves all others.
+			// Any other aggregation (e.g. by (...) or plain sum) drops unlisted labels.
+			if !n.Without && n.Op != parser.TOPK && n.Op != parser.BOTTOMK {
+				isAggregated = true
+			}
+
+		case *parser.BinaryExpr:
+			if n.VectorMatching != nil {
+				readLabels = append(readLabels, n.VectorMatching.MatchingLabels...)
+				readLabels = append(readLabels, n.VectorMatching.Include...)
+			}
+
+		case *parser.Call:
+			if n.Func != nil {
+				switch n.Func.Name {
+				case "label_replace":
+					if len(n.Args) >= 4 {
+						if dst, ok := n.Args[1].(*parser.StringLiteral); ok && dst.Val != "" {
+							readLabels = append(readLabels, dst.Val)
+						}
+						if src, ok := n.Args[3].(*parser.StringLiteral); ok && src.Val != "" {
+							readLabels = append(readLabels, src.Val)
+						}
+					}
+				case "label_join":
+					if len(n.Args) >= 4 {
+						if dst, ok := n.Args[1].(*parser.StringLiteral); ok && dst.Val != "" {
+							readLabels = append(readLabels, dst.Val)
+						}
+						for _, arg := range n.Args[3:] {
+							if src, ok := arg.(*parser.StringLiteral); ok && src.Val != "" {
+								readLabels = append(readLabels, src.Val)
+							}
+						}
+					}
+				case "histogram_quantile":
+					readLabels = append(readLabels, "le")
+				}
+			}
+		}
+	}
+
+	if isAggregated && namePattern == "" {
+		allLabels = false
+	}
+
+	v.builder.add(metricName, namePattern, readLabels, allLabels)
+	return v, nil
+}
