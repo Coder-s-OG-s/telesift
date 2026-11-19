@@ -8,9 +8,10 @@ package promql
 import (
 	"sort"
 
-	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 	"github.com/prometheus/prometheus/model/labels"
 	"github.com/prometheus/prometheus/promql/parser"
+
+	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 )
 
 // Refs returns the telemetry an expression depends on.
