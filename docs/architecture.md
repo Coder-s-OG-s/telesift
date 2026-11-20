@@ -37,7 +37,7 @@ flowchart LR
 ```
 
 1. **Inventories** (`pkg/inventory`) ask a backend what exists and return `graph.Metric` values: name, series count, and distinct values per label.
-2. **Scanners** (`pkg/scanner`) read sources that use telemetry and return `graph.Consumer` values. Each consumer holds `graph.Ref`s: which metric it references and which labels it reads. Most sources hold PromQL, which `pkg/promql` turns into refs.
+2. **Scanners** (`pkg/scanner`) read sources that use telemetry and return `graph.Consumer` values. Each consumer holds `graph.Ref`s: which metric it references and which labels it reads. Sources that hold PromQL use `pkg/promql` to turn expressions into refs. `pkg/scanner/promrules` reads Prometheus alerting and recording rules.
 3. **The graph** (`pkg/graph`) stores both and answers questions such as "who references this metric?" (`ConsumersOf`) and "which of its labels are read?" (`LabelsUsed`). It can be saved to and loaded from JSON.
 4. **The recommender** (`pkg/recommend`) walks the graph and proposes cuts: `drop_metric` for metrics nothing references, and `drop_label` for labels no consumer of a used metric reads.
 5. **Output:** `internal/report` prints the scan report; emitters in `pkg/emit` write the recommendations as files an enforcer understands, such as OpenTelemetry Telemetry Policies.
@@ -59,6 +59,7 @@ The commands in `internal/cli` wire these steps together. `telesift scan` and `t
 | `pkg/scanner` | Interface for consumer scanners | `Scanner` |
 | `pkg/promql` | Turns a PromQL expression into the metrics and labels it reads | `Refs` |
 | `pkg/recommend` | Turns a graph into safe cuts | `Recommend`, `WithOptions`, `Options`, `DefaultProtect`, `SeriesSaved` |
+| `pkg/scanner/promrules` | Reads Prometheus rule files | `Scanner`, `New` |
 | `pkg/emit` | Interface for output formats | `Emitter` |
 | `pkg/emit/otelpolicy` | Writes OTEP 4738 Telemetry Policies | `Emitter`, `Policies` |
 | `pkg/emit/promrelabel` | Writes Prometheus `metric_relabel_configs` for whole-metric drops | `Emitter` |
@@ -84,6 +85,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `internal/config` | An invalid config entry is an error, including a token pasted inline. The field path is part of the error. |
 | `otelpolicy` emitter | Recommendations the format can't express safely are skipped and counted, not approximated. |
 | `promrelabel` emitter | Only `drop_metric` is written. `drop_label` is skipped: a scrape-time label drop makes series collide, and a recording rule would need the metric type. |
+| `promrules` scanner | A file or expression that cannot be parsed counts as every metric and every label. Template label names are added to every ref in the rule. |
 
 ## Where to add things
 
