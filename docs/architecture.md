@@ -42,7 +42,7 @@ flowchart LR
 4. **The recommender** (`pkg/recommend`) walks the graph and proposes cuts: `drop_metric` for metrics nothing references, and `drop_label` for labels no consumer of a used metric reads.
 5. **Output:** `internal/report` prints the scan report; emitters in `pkg/emit` write the recommendations as files an enforcer understands, such as OpenTelemetry Telemetry Policies.
 
-The commands in `internal/cli` wire these steps together. `telesift scan` and `telesift recommend` are still being built; see the [v0.0.1 roadmap](https://github.com/Coder-s-OG-s/telesift/issues/33).
+The commands in `internal/cli` wire these steps together. `telesift recommend --from graph.json` writes policies from a saved graph. `telesift scan` is still being built; see the [v0.0.1 roadmap](https://github.com/Coder-s-OG-s/telesift/issues/33).
 
 ## Packages
 

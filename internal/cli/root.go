@@ -80,14 +80,3 @@ func newScanCommand(path *string, over *config.Overrides) *cobra.Command {
 		},
 	}
 }
-
-func newRecommendCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "recommend",
-		Short: "Generate policies for safe cuts (planned)",
-		Args:  cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
-			return errNotImplemented
-		},
-	}
-}

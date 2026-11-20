@@ -32,10 +32,8 @@ func TestVersion(t *testing.T) {
 
 func TestPlannedCommandsReturnNotImplemented(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, name := range []string{"scan", "recommend"} {
-		if _, err := run(t, name); !errors.Is(err, errNotImplemented) {
-			t.Errorf("%s: err = %v, want errNotImplemented", name, err)
-		}
+	if _, err := run(t, "scan"); !errors.Is(err, errNotImplemented) {
+		t.Errorf("scan: err = %v, want errNotImplemented", err)
 	}
 }
 

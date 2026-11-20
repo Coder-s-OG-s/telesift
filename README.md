@@ -260,7 +260,7 @@ make build              # or: go build -o bin/telesift ./cmd/telesift
 make check              # vet, lint, tests and format check, the same as CI
 ```
 
-`telesift scan` and `telesift recommend` exist but return "not implemented yet" until the MVP lands.
+`telesift scan` exists but returns "not implemented yet" until the MVP lands. `telesift recommend --from graph.json` writes OpenTelemetry policies or Prometheus relabel rules from a saved usage graph.
 
 ## Contributing
 
