@@ -8,6 +8,9 @@
 //
 // Each rule's expr is turned into refs by pkg/promql. Label names read by
 // alert templates, such as {{ $labels.instance }}, are added to those refs.
+// PromQL passed to the template functions query, graphLink, and tableLink
+// counts as used as well. A call whose argument is not a literal counts as
+// every metric.
 //
 // A file that cannot be read or parsed, and a rule whose expression cannot
 // be parsed, produces a reference that matches every metric and every label.
@@ -20,7 +23,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -77,7 +79,7 @@ func (s *Scanner) Scan(ctx context.Context) ([]graph.Consumer, error) {
 
 	for _, pattern := range s.paths {
 		if err := ctx.Err(); err != nil {
-			return consumers, err
+			return sorted(consumers), errors.Join(joinFailures(failures), err)
 		}
 		files, err := expand(pattern)
 		if err != nil {
@@ -87,7 +89,7 @@ func (s *Scanner) Scan(ctx context.Context) ([]graph.Consumer, error) {
 		}
 		for _, file := range files {
 			if err := ctx.Err(); err != nil {
-				return sorted(consumers), err
+				return sorted(consumers), errors.Join(joinFailures(failures), err)
 			}
 			found, ferr := scanFile(file, seen)
 			consumers = append(consumers, found...)
@@ -146,7 +148,9 @@ func ruleConsumer(path, group string, index int, rule rulefmt.RuleNode, seen map
 	if err != nil {
 		refs = []graph.Ref{everyMetric()}
 	}
-	labels, all := templateLabels(templateTexts(rule)...)
+	texts := templateTexts(rule)
+	refs = append(refs, templateQueryRefs(texts)...)
+	labels, all := templateLabels(texts...)
 	refs = applyTemplate(refs, labels, all)
 
 	return graph.Consumer{
@@ -168,6 +172,28 @@ func unmatchedFile(path string, seen map[string]int) graph.Consumer {
 
 func everyMetric() graph.Ref {
 	return graph.Ref{Signal: graph.SignalMetric, NamePattern: ".+", AllLabels: true}
+}
+
+// templateQueryRefs reads PromQL embedded in alert templates. A call that
+// cannot be read exactly matches every metric.
+func templateQueryRefs(texts []string) []graph.Ref {
+	exprs, all := templateQueries(texts...)
+	var refs []graph.Ref
+	for _, expr := range exprs {
+		more, err := promql.Refs(expr)
+		if err != nil {
+			refs = append(refs, everyMetric())
+			continue
+		}
+		for i := range more {
+			more[i].AllLabels = true
+		}
+		refs = append(refs, more...)
+	}
+	if all {
+		refs = append(refs, everyMetric())
+	}
+	return refs
 }
 
 func applyTemplate(refs []graph.Ref, labels []string, all bool) []graph.Ref {
@@ -287,13 +313,7 @@ func expand(pattern string) ([]string, error) {
 
 func yamlFiles(dir string) ([]string, error) {
 	var files []string
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
+	err := walkTree(dir, func(path string) error {
 		switch strings.ToLower(filepath.Ext(path)) {
 		case ".yaml", ".yml":
 			files = append(files, path)
@@ -310,6 +330,66 @@ func yamlFiles(dir string) ([]string, error) {
 	return files, nil
 }
 
+// walkTree lists files under dir. Symlinks to directories are followed.
+// A cycle or a link that cannot be stat'ed is an error, so the caller counts
+// the whole scan as used instead of skipping the link.
+func walkTree(dir string, visit func(path string) error) error {
+	info, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return visit(dir)
+	}
+	visited := map[string]struct{}{}
+	walked := map[string]struct{}{}
+	return walkDir(dir, 0, visited, walked, visit)
+}
+
+const maxWalkDepth = 64
+
+func walkDir(dir string, depth int, visited, walked map[string]struct{}, visit func(path string) error) error {
+	if depth > maxWalkDepth {
+		return fmt.Errorf("symlink cycle at %s", dir)
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	real = filepath.Clean(real)
+	if _, ok := visited[real]; ok {
+		return fmt.Errorf("symlink cycle at %s", dir)
+	}
+	if _, ok := walked[real]; ok {
+		return nil
+	}
+	visited[real] = struct{}{}
+	defer delete(visited, real)
+	walked[real] = struct{}{}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		path := filepath.Join(dir, entry.Name())
+		info, serr := os.Stat(path)
+		if serr != nil {
+			return serr
+		}
+		if info.IsDir() {
+			if err := walkDir(path, depth+1, visited, walked, visit); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := visit(path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func hasMeta(path string) bool {
 	return strings.ContainsAny(path, "*?[")
 }
@@ -324,13 +404,7 @@ func expandDoubleStar(pattern string) ([]string, error) {
 		}
 	}
 	var matches []string
-	err := filepath.WalkDir(filepath.FromSlash(root), func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
+	err := walkTree(filepath.FromSlash(root), func(path string) error {
 		if matchDoubleStar(slash, filepath.ToSlash(path)) {
 			matches = append(matches, path)
 		}

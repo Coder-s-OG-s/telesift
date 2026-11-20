@@ -293,6 +293,170 @@ groups:
 	}
 }
 
+func TestScanTemplateQueries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "query.yaml")
+	writeFile(t, path, `
+groups:
+  - name: g
+    rules:
+      - alert: Literal
+        expr: vector(1)
+        annotations:
+          summary: '{{ query "up" }}'
+          graph: '{{ graphLink "rate(http_requests_total[5m])" }}'
+          table: '{{ tableLink `+"`node_load1`"+` }}'
+      - alert: Dynamic
+        expr: vector(1)
+        annotations:
+          summary: '{{ query (printf "job:%s:errors" $labels.job) }}'
+      - alert: Broken
+        expr: vector(1)
+        annotations:
+          summary: '{{ query "this is not promql (((" }}'
+`)
+	consumers, err := New(path).Scan(context.Background())
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+
+	literal := mustFind(t, consumers, "/g/Literal")
+	got := map[string]graph.Ref{}
+	for _, ref := range literal.Refs {
+		if ref.NamePattern == ".+" {
+			t.Fatalf("literal queries invented a catch-all: %#v", literal.Refs)
+		}
+		got[ref.Name] = ref
+	}
+	for _, name := range []string{"up", "http_requests_total", "node_load1"} {
+		ref, ok := got[name]
+		if !ok || !ref.AllLabels {
+			t.Fatalf("missing %s in %#v", name, literal.Refs)
+		}
+	}
+
+	dynamic := mustFind(t, consumers, "/g/Dynamic")
+	if !hasEveryMetric(dynamic.Refs) {
+		t.Fatalf("dynamic query: %#v", dynamic.Refs)
+	}
+	broken := mustFind(t, consumers, "/g/Broken")
+	if !hasEveryMetric(broken.Refs) {
+		t.Fatalf("unparsed query: %#v", broken.Refs)
+	}
+}
+
+func TestTemplateQueries(t *testing.T) {
+	exprs, all := templateQueries(`{{ query "up" }}`, "see the query docs", `{{ $labels.query }}`)
+	if all || !reflect.DeepEqual(exprs, []string{"up"}) {
+		t.Fatalf("exprs=%v all=%v", exprs, all)
+	}
+	_, all = templateQueries(`{{ query (printf "%s" "up") }}`)
+	if !all {
+		t.Fatal("non-literal query should count as every metric")
+	}
+	exprs, all = templateQueries("{{ query \"sum(rate(http_requests_total[5m]))\" }}")
+	if all || len(exprs) != 1 || exprs[0] != "sum(rate(http_requests_total[5m]))" {
+		t.Fatalf("quoted expr: %v all=%v", exprs, all)
+	}
+}
+
+func TestScanSymlinkedRules(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	writeRule(t, filepath.Join(real, "alerts.yaml"), "Linked")
+	writeRule(t, filepath.Join(root, "direct.yaml"), "Direct")
+	link := filepath.Join(root, "team")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+
+	consumers, err := New(root).Scan(context.Background())
+	if err != nil {
+		t.Fatalf("directory: %v", err)
+	}
+	linked := mustFind(t, consumers, "/g/Linked")
+	direct := mustFind(t, consumers, "/g/Direct")
+	if !strings.Contains(linked.ID, "/team/") && !strings.Contains(linked.ID, "/real/") {
+		t.Fatalf("linked rule id: %s", linked.ID)
+	}
+	if !strings.Contains(direct.ID, "/direct.yaml/") {
+		t.Fatalf("direct rule id: %s", direct.ID)
+	}
+
+	slashRoot := filepath.ToSlash(root)
+	nested, err := New(slashRoot + "/**/*.yaml").Scan(context.Background())
+	if err != nil {
+		t.Fatalf("double star: %v", err)
+	}
+	mustFind(t, nested, "/g/Linked")
+	mustFind(t, nested, "/g/Direct")
+
+	// A symlink used as the scan root is followed.
+	viaLink, err := New(link).Scan(context.Background())
+	if err != nil {
+		t.Fatalf("symlink root: %v", err)
+	}
+	mustFind(t, viaLink, "/g/Linked")
+
+	broken := filepath.Join(root, "gone.yaml")
+	if err := os.Symlink(filepath.Join(root, "no-such.yaml"), broken); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	consumers, err = New(root).Scan(context.Background())
+	if err == nil || !strings.Contains(err.Error(), broken) {
+		t.Fatalf("broken symlink: %v", err)
+	}
+	if !hasID(consumers, "promrules:"+displayPath(root)) {
+		t.Fatalf("broken symlink was not fail-closed: %v", ids(consumers))
+	}
+}
+
+func TestScanCancelKeepsFileError(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "broken.yaml"), "groups: [")
+	writeRule(t, filepath.Join(dir, "good.yaml"), "Up")
+
+	ctx := &errAfter{Context: context.Background(), allow: 3}
+	consumers, err := New(dir).Scan(ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled: %v", err)
+	}
+	var ferr *FileError
+	if !errors.As(err, &ferr) || !strings.Contains(err.Error(), "broken.yaml") {
+		t.Fatalf("file error dropped: %v", err)
+	}
+	if !hasID(consumers, "promrules:"+displayPath(filepath.Join(dir, "broken.yaml"))) {
+		t.Fatalf("catch-all missing: %v", ids(consumers))
+	}
+	for _, c := range consumers {
+		if strings.Contains(c.ID, "good.yaml") {
+			t.Fatalf("scanned past cancel: %v", ids(consumers))
+		}
+	}
+}
+
+type errAfter struct {
+	context.Context
+	allow int
+	calls int
+}
+
+func (c *errAfter) Err() error {
+	c.calls++
+	if c.calls > c.allow {
+		return context.Canceled
+	}
+	return c.Context.Err()
+}
+
+func hasEveryMetric(refs []graph.Ref) bool {
+	for _, ref := range refs {
+		if ref.Signal == graph.SignalMetric && ref.NamePattern == ".+" && ref.AllLabels {
+			return true
+		}
+	}
+	return false
+}
+
 func TestScanVectorDoesNotInventRefs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "vector.yaml")
 	writeFile(t, path, `
