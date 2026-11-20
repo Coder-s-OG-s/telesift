@@ -39,7 +39,7 @@ func TestCollect_Success(t *testing.T) {
 
 		case "/api/v1/series":
 			match := r.URL.Query().Get("match[]")
-			if match == "http_requests_total" {
+			if strings.Contains(match, "http_requests_total") {
 				_ = json.NewEncoder(w).Encode(apiResponse[[]map[string]string]{
 					Status: "success",
 					Data: []map[string]string{
@@ -53,7 +53,7 @@ func TestCollect_Success(t *testing.T) {
 
 		case "/api/v1/labels":
 			match := r.URL.Query().Get("match[]")
-			if match == "node_cpu_seconds_total" {
+			if strings.Contains(match, "node_cpu_seconds_total") {
 				_ = json.NewEncoder(w).Encode(apiResponse[[]string]{
 					Status: "success",
 					Data:   []string{"__name__", "cpu", "mode"},
@@ -66,7 +66,7 @@ func TestCollect_Success(t *testing.T) {
 			q := r.URL.Query().Get("query")
 			val := "0"
 			if strings.Contains(q, "count by (cpu)") {
-				val = "8"
+				val = "8.0" // PromQL float string format
 			} else if strings.Contains(q, "count by (mode)") {
 				val = "4"
 			}
@@ -152,7 +152,7 @@ func TestCollect_TSDBFallbackToQuery(t *testing.T) {
 						}{
 							{
 								Metric: map[string]string{"__name__": "app_errors_total"},
-								Value:  [2]any{1609459200, "5"},
+								Value:  [2]any{1609459200, "5.0"}, // Float string format
 							},
 						},
 					},
@@ -347,5 +347,93 @@ func TestNew_Validation(t *testing.T) {
 				t.Errorf("inv.Name() = %q, want %q", inv.Name(), "custom-prom")
 			}
 		})
+	}
+}
+
+func TestCollect_RecordingRuleWithColons(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/label/__name__/values":
+			_ = json.NewEncoder(w).Encode(apiResponse[[]string]{
+				Status: "success",
+				Data:   []string{"job:http_requests:rate5m"},
+			})
+
+		case "/api/v1/status/tsdb":
+			_ = json.NewEncoder(w).Encode(apiResponse[tsdbStatusData]{
+				Status: "success",
+				Data: tsdbStatusData{
+					SeriesCountByMetricName: []struct {
+						Name  string `json:"name"`
+						Value int64  `json:"value"`
+					}{
+						{Name: "job:http_requests:rate5m", Value: 600},
+					},
+				},
+			})
+
+		case "/api/v1/labels":
+			// Verify match[] has valid syntax {__name__="job:http_requests:rate5m"}
+			match := r.URL.Query().Get("match[]")
+			if !strings.Contains(match, "job:http_requests:rate5m") {
+				http.Error(w, "invalid match param", http.StatusBadRequest)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(apiResponse[[]string]{
+				Status: "success",
+				Data:   []string{"__name__", "job"},
+			})
+
+		case "/api/v1/query":
+			q := r.URL.Query().Get("query")
+			// Verify query uses valid {__name__="job:http_requests:rate5m"} syntax without unquoted colon syntax errors
+			if !strings.Contains(q, `{__name__="job:http_requests:rate5m"}`) {
+				http.Error(w, "invalid PromQL query syntax", http.StatusBadRequest)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(apiResponse[queryResultData]{
+				Status: "success",
+				Data: queryResultData{
+					ResultType: "vector",
+					Result: []struct {
+						Metric map[string]string `json:"metric"`
+						Value  [2]any            `json:"value"`
+					}{
+						{
+							Metric: map[string]string{},
+							Value:  [2]any{1609459200, "10.0"},
+						},
+					},
+				},
+			})
+
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ts.Close()
+
+	inv, err := New(ts.URL, WithSeriesThreshold(500))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	metrics, err := inv.Collect(context.Background())
+	if err != nil {
+		t.Fatalf("Collect() with colons error = %v", err)
+	}
+
+	if len(metrics) != 1 {
+		t.Fatalf("expected 1 metric, got %d", len(metrics))
+	}
+	if metrics[0].Name != "job:http_requests:rate5m" {
+		t.Errorf("metric Name = %q, want 'job:http_requests:rate5m'", metrics[0].Name)
+	}
+	if metrics[0].Series != 600 {
+		t.Errorf("metric Series = %d, want 600", metrics[0].Series)
+	}
+	if metrics[0].Labels["job"] != 10 {
+		t.Errorf("metric Labels[job] = %d, want 10", metrics[0].Labels["job"])
 	}
 }

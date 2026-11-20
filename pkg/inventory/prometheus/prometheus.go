@@ -121,15 +121,7 @@ func WithHTTPClient(client *http.Client) Option {
 // WithTLSConfig sets a custom *tls.Config on the HTTP transport.
 func WithTLSConfig(tlsConfig *tls.Config) Option {
 	return func(inv *Inventory) {
-		if inv.client == nil {
-			inv.client = &http.Client{}
-		}
-		transport, ok := inv.client.Transport.(*http.Transport)
-		if !ok || transport == nil {
-			transport = &http.Transport{}
-		}
-		transport.TLSClientConfig = tlsConfig
-		inv.client.Transport = transport
+		inv.tlsConfig = tlsConfig
 	}
 }
 
@@ -138,6 +130,7 @@ type Inventory struct {
 	name            string
 	baseURL         string
 	client          *http.Client
+	tlsConfig       *tls.Config
 	bearerToken     string
 	basicAuthUser   string
 	basicAuthPass   string
@@ -170,8 +163,13 @@ func New(baseURL string, opts ...Option) (*Inventory, error) {
 	}
 
 	if inv.client == nil {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		if inv.tlsConfig != nil {
+			transport.TLSClientConfig = inv.tlsConfig
+		}
 		inv.client = &http.Client{
-			Timeout: inv.timeout,
+			Transport: transport,
+			Timeout:   inv.timeout,
 		}
 	}
 
@@ -204,6 +202,9 @@ func (inv *Inventory) Collect(ctx context.Context) ([]graph.Metric, error) {
 	// 3. Collect label cardinality per metric concurrently.
 	metrics := make([]graph.Metric, len(metricNames))
 	sem := make(chan struct{}, inv.concurrency)
+	childCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	var (
 		wg       sync.WaitGroup
 		firstErr error
@@ -212,10 +213,23 @@ func (inv *Inventory) Collect(ctx context.Context) ([]graph.Metric, error) {
 
 	for i, name := range metricNames {
 		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		case <-childCtx.Done():
+			errMu.Lock()
+			err := firstErr
+			errMu.Unlock()
+			if err != nil {
+				return nil, err
+			}
+			return nil, childCtx.Err()
 		default:
 		}
+
+		errMu.Lock()
+		if firstErr != nil {
+			errMu.Unlock()
+			break
+		}
+		errMu.Unlock()
 
 		wg.Add(1)
 		sem <- struct{}{}
@@ -225,11 +239,12 @@ func (inv *Inventory) Collect(ctx context.Context) ([]graph.Metric, error) {
 			defer func() { <-sem }()
 
 			seriesCount := seriesCounts[metricName]
-			m, mErr := inv.collectMetricDetails(ctx, metricName, seriesCount)
+			m, mErr := inv.collectMetricDetails(childCtx, metricName, seriesCount)
 			if mErr != nil {
 				errMu.Lock()
 				if firstErr == nil {
 					firstErr = mErr
+					cancel() // Cancel remaining in-flight requests early
 				}
 				errMu.Unlock()
 				return
@@ -366,11 +381,8 @@ func (inv *Inventory) fetchQuerySeriesCounts(ctx context.Context) (map[string]in
 			continue
 		}
 		if len(r.Value) >= 2 {
-			valStr, ok := r.Value[1].(string)
-			if ok {
-				if parsed, err := strconv.ParseInt(valStr, 10, 64); err == nil {
-					counts[name] = parsed
-				}
+			if parsed, err := parseSampleValue(r.Value[1]); err == nil {
+				counts[name] = parsed
 			}
 		}
 	}
@@ -394,7 +406,7 @@ func (inv *Inventory) collectMetricDetails(ctx context.Context, metricName strin
 func (inv *Inventory) collectViaSeriesEndpoint(ctx context.Context, metricName string, knownSeries int64) (graph.Metric, error) {
 	var resp apiResponse[[]map[string]string]
 	q := url.Values{}
-	q.Set("match[]", metricName)
+	q.Set("match[]", fmt.Sprintf("{__name__=%q}", metricName))
 
 	if err := inv.get(ctx, "/api/v1/series", q, &resp); err != nil {
 		return graph.Metric{}, err
@@ -439,7 +451,7 @@ func (inv *Inventory) collectViaLabelQueries(ctx context.Context, metricName str
 	// 1. Discover all label names for this metric.
 	var labelsResp apiResponse[[]string]
 	q := url.Values{}
-	q.Set("match[]", metricName)
+	q.Set("match[]", fmt.Sprintf("{__name__=%q}", metricName))
 	if err := inv.get(ctx, "/api/v1/labels", q, &labelsResp); err != nil {
 		return graph.Metric{}, err
 	}
@@ -452,8 +464,8 @@ func (inv *Inventory) collectViaLabelQueries(ctx context.Context, metricName str
 		if labelName == "__name__" {
 			continue
 		}
-		// Query: count(count by (<label>) (<metric>))
-		queryStr := fmt.Sprintf("count(count by (%s) (%s))", labelName, metricName)
+		// Query: count(count by (<label>) ({__name__="<metric>"}))
+		queryStr := fmt.Sprintf("count(count by (%s) ({__name__=%q}))", labelName, metricName)
 		var queryResp apiResponse[queryResultData]
 		qq := url.Values{}
 		qq.Set("query", queryStr)
@@ -466,10 +478,8 @@ func (inv *Inventory) collectViaLabelQueries(ctx context.Context, metricName str
 
 		var countVal int64
 		if len(queryResp.Data.Result) > 0 && len(queryResp.Data.Result[0].Value) >= 2 {
-			if valStr, ok := queryResp.Data.Result[0].Value[1].(string); ok {
-				if parsed, err := strconv.ParseInt(valStr, 10, 64); err == nil {
-					countVal = parsed
-				}
+			if parsed, err := parseSampleValue(queryResp.Data.Result[0].Value[1]); err == nil {
+				countVal = parsed
 			}
 		}
 		labelsMap[labelName] = countVal
@@ -480,6 +490,29 @@ func (inv *Inventory) collectViaLabelQueries(ctx context.Context, metricName str
 		Series: seriesCount,
 		Labels: labelsMap,
 	}, nil
+}
+
+// parseSampleValue safely parses Prometheus metric sample values which may be
+// represented as float strings (e.g. "5.0" or "5") or float numbers in JSON.
+func parseSampleValue(val any) (int64, error) {
+	switch v := val.(type) {
+	case string:
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil {
+			return 0, err
+		}
+		return int64(f), nil
+	case float64:
+		return int64(v), nil
+	case json.Number:
+		f, err := v.Float64()
+		if err != nil {
+			return 0, err
+		}
+		return int64(f), nil
+	default:
+		return 0, fmt.Errorf("unexpected value type %T", val)
+	}
 }
 
 type apiResponse[T any] struct {
