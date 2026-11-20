@@ -164,21 +164,15 @@ func (v *astVisitor) Visit(node parser.Node, path []parser.Node) (parser.Visitor
 	}
 
 	// 2. Walk ancestor path to collect labels and check aggregation status.
-	// Pattern references match arbitrarily many metrics and cannot safely
-	// assume unaggregated labels are unused.
-	allLabels := true
-	if namePattern != "" {
-		allLabels = true
-	}
-
 	isAggregated := false
+	joinRequiresAllLabels := false
 	for _, ancestor := range path {
 		switch n := ancestor.(type) {
 		case *parser.AggregateExpr:
 			readLabels = append(readLabels, n.Grouping...)
 			if n.Op == parser.COUNT_VALUES {
-				if sl, ok := n.Param.(*parser.StringLiteral); ok && sl.Val != "" {
-					readLabels = append(readLabels, sl.Val)
+				if val := extractStringLiteral(n.Param); val != "" {
+					readLabels = append(readLabels, val)
 				}
 			}
 			// topk and bottomk preserve all original series and labels.
@@ -190,7 +184,14 @@ func (v *astVisitor) Visit(node parser.Node, path []parser.Node) (parser.Visitor
 
 		case *parser.BinaryExpr:
 			if n.VectorMatching != nil {
-				readLabels = append(readLabels, n.VectorMatching.MatchingLabels...)
+				if n.VectorMatching.On {
+					readLabels = append(readLabels, n.VectorMatching.MatchingLabels...)
+				} else {
+					// A vector join without on(...) or with ignoring(...) matches on
+					// all (or all other) labels of both sides. The join itself
+					// requires all labels to pair series correctly.
+					joinRequiresAllLabels = true
+				}
 				readLabels = append(readLabels, n.VectorMatching.Include...)
 			}
 
@@ -199,21 +200,21 @@ func (v *astVisitor) Visit(node parser.Node, path []parser.Node) (parser.Visitor
 				switch n.Func.Name {
 				case "label_replace":
 					if len(n.Args) >= 4 {
-						if dst, ok := n.Args[1].(*parser.StringLiteral); ok && dst.Val != "" {
-							readLabels = append(readLabels, dst.Val)
+						if dst := extractStringLiteral(n.Args[1]); dst != "" {
+							readLabels = append(readLabels, dst)
 						}
-						if src, ok := n.Args[3].(*parser.StringLiteral); ok && src.Val != "" {
-							readLabels = append(readLabels, src.Val)
+						if src := extractStringLiteral(n.Args[3]); src != "" {
+							readLabels = append(readLabels, src)
 						}
 					}
 				case "label_join":
 					if len(n.Args) >= 4 {
-						if dst, ok := n.Args[1].(*parser.StringLiteral); ok && dst.Val != "" {
-							readLabels = append(readLabels, dst.Val)
+						if dst := extractStringLiteral(n.Args[1]); dst != "" {
+							readLabels = append(readLabels, dst)
 						}
 						for _, arg := range n.Args[3:] {
-							if src, ok := arg.(*parser.StringLiteral); ok && src.Val != "" {
-								readLabels = append(readLabels, src.Val)
+							if src := extractStringLiteral(arg); src != "" {
+								readLabels = append(readLabels, src)
 							}
 						}
 					}
@@ -224,10 +225,23 @@ func (v *astVisitor) Visit(node parser.Node, path []parser.Node) (parser.Visitor
 		}
 	}
 
-	if isAggregated && namePattern == "" {
-		allLabels = false
-	}
+	allLabels := !isAggregated || joinRequiresAllLabels || namePattern != ""
 
 	v.builder.add(metricName, namePattern, readLabels, allLabels)
 	return v, nil
+}
+
+// extractStringLiteral unwraps any parenthesized expressions to find the
+// underlying string literal value.
+func extractStringLiteral(expr parser.Expr) string {
+	for {
+		switch e := expr.(type) {
+		case *parser.ParenExpr:
+			expr = e.Expr
+		case *parser.StringLiteral:
+			return e.Val
+		default:
+			return ""
+		}
+	}
 }

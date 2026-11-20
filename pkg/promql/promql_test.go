@@ -160,8 +160,8 @@ func TestRefs(t *testing.T) {
 			},
 		},
 		{
-			name: "count_values records parameter label",
-			expr: `count_values("version", build_info{job="api"})`,
+			name: "count_values records parameter label even with parentheses",
+			expr: `count_values(("version"), build_info{job="api"})`,
 			want: []graph.Ref{
 				{
 					Signal:    graph.SignalMetric,
@@ -192,20 +192,72 @@ func TestRefs(t *testing.T) {
 			},
 		},
 		{
-			name: "binary op with ignoring",
+			name: "binary op with ignoring does not record ignored labels",
 			expr: `http_requests_total / ignoring (instance) node_cpu_seconds_total`,
 			want: []graph.Ref{
 				{
 					Signal:    graph.SignalMetric,
 					Name:      "http_requests_total",
-					Labels:    []string{"instance"},
 					AllLabels: true,
 				},
 				{
 					Signal:    graph.SignalMetric,
 					Name:      "node_cpu_seconds_total",
-					Labels:    []string{"instance"},
 					AllLabels: true,
+				},
+			},
+		},
+		{
+			name: "binary join without on inside aggregation retains all labels",
+			expr: `sum by (job) (rate(http_requests_total[5m]) / rate(node_cpu_seconds_total[5m]))`,
+			want: []graph.Ref{
+				{
+					Signal:    graph.SignalMetric,
+					Name:      "http_requests_total",
+					Labels:    []string{"job"},
+					AllLabels: true,
+				},
+				{
+					Signal:    graph.SignalMetric,
+					Name:      "node_cpu_seconds_total",
+					Labels:    []string{"job"},
+					AllLabels: true,
+				},
+			},
+		},
+		{
+			name: "binary join with ignoring inside aggregation retains all labels",
+			expr: `sum by (job) (http_requests_total / ignoring (instance) node_cpu_seconds_total)`,
+			want: []graph.Ref{
+				{
+					Signal:    graph.SignalMetric,
+					Name:      "http_requests_total",
+					Labels:    []string{"job"},
+					AllLabels: true,
+				},
+				{
+					Signal:    graph.SignalMetric,
+					Name:      "node_cpu_seconds_total",
+					Labels:    []string{"job"},
+					AllLabels: true,
+				},
+			},
+		},
+		{
+			name: "binary join with on inside aggregation restricts labels",
+			expr: `sum by (job) (rate(http_requests_total[5m]) / on (job) rate(node_cpu_seconds_total[5m]))`,
+			want: []graph.Ref{
+				{
+					Signal:    graph.SignalMetric,
+					Name:      "http_requests_total",
+					Labels:    []string{"job"},
+					AllLabels: false,
+				},
+				{
+					Signal:    graph.SignalMetric,
+					Name:      "node_cpu_seconds_total",
+					Labels:    []string{"job"},
+					AllLabels: false,
 				},
 			},
 		},
@@ -224,8 +276,8 @@ func TestRefs(t *testing.T) {
 
 		// 5. Functions: label_replace, label_join, histogram_quantile
 		{
-			name: "label_replace extracts destination and source labels",
-			expr: `label_replace(http_requests_total{job="api"}, "service", "$1", "app", "(.*)")`,
+			name: "label_replace extracts destination and source labels with parenthesized arguments",
+			expr: `label_replace(http_requests_total{job="api"}, ("service"), "$1", ("app"), "(.*)")`,
 			want: []graph.Ref{
 				{
 					Signal:    graph.SignalMetric,
@@ -236,8 +288,8 @@ func TestRefs(t *testing.T) {
 			},
 		},
 		{
-			name: "label_join extracts destination and all source labels",
-			expr: `label_join(http_requests_total, "endpoint", "-", "method", "path", "proto")`,
+			name: "label_join extracts destination and all source labels with parenthesized arguments",
+			expr: `label_join(http_requests_total, ("endpoint"), "-", ("method"), "path", "proto")`,
 			want: []graph.Ref{
 				{
 					Signal:    graph.SignalMetric,
