@@ -297,7 +297,7 @@ func TestCollect_ContextCancellation(t *testing.T) {
 
 	_, err = inv.Collect(ctx)
 	if err == nil {
-		t.Error("expected error on cancelled context, got nil")
+		t.Error("expected error on canceled context, got nil")
 	}
 }
 
