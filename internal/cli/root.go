@@ -68,15 +68,27 @@ func newVersionCommand() *cobra.Command {
 }
 
 func newScanCommand(path *string, over *config.Overrides) *cobra.Command {
-	return &cobra.Command{
+	var graphOut string
+	var format string
+	cmd := &cobra.Command{
 		Use:   "scan",
-		Short: "Build the usage graph and report unused telemetry (planned)",
-		Args:  cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
-			if _, err := config.Load(*path, *over); err != nil {
+		Short: "Build the usage graph and report unused telemetry",
+		Long: `scan loads the config, runs the configured inventory and consumer sources,
+and prints the report. --graph-out writes the usage graph as JSON.
+
+A source that is named in the config but not linked into this build is an
+error. The scan does not recommend cuts from an empty consumer list, and a
+failed source does not write a report or a graph file.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load(*path, *over)
+			if err != nil {
 				return err
 			}
-			return errNotImplemented
+			return runScan(cmd.Context(), cmd.OutOrStdout(), cfg, graphOut, format)
 		},
 	}
+	cmd.Flags().StringVar(&graphOut, "graph-out", "", "write the usage graph JSON to this file")
+	cmd.Flags().StringVar(&format, "format", "text", "report format: text or json")
+	return cmd
 }
