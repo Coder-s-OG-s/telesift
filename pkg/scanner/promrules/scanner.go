@@ -17,6 +17,11 @@
 // Scan still returns the rules it could read, and the error names each file
 // that failed, so one bad file does not hide the rest and is never treated
 // as "no rules".
+//
+// WithAPI reads the same rules from Prometheus GET /api/v1/rules. A token
+// comes from a string, a file, or an environment variable, and it is never
+// written into an error. A failed API call counts as every metric, the same
+// way an unreadable rule file does.
 package promrules
 
 import (
@@ -24,10 +29,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/prometheus/common/model"
 	"github.com/prometheus/prometheus/model/rulefmt"
@@ -52,9 +59,18 @@ func (e *FileError) Error() string {
 // Unwrap returns the underlying error.
 func (e *FileError) Unwrap() error { return e.Err }
 
-// Scanner reads Prometheus rule files.
+// Scanner reads Prometheus rule files and, with WithAPI, GET /api/v1/rules.
 type Scanner struct {
 	paths []string
+
+	apiURL     string
+	bearer     string
+	tokenFile  string
+	tokenEnv   string
+	basicUser  string
+	basicPass  string
+	timeout    time.Duration
+	httpClient *http.Client
 }
 
 // New returns a scanner for the given files, directories and globs.
@@ -67,9 +83,10 @@ func New(paths ...string) *Scanner {
 // Name implements scanner.Scanner.
 func (*Scanner) Name() string { return "promrules" }
 
-// Scan reads every configured file. On a partial failure the returned
-// consumers are still usable: parsed rules are exact, and each failed file
-// or expression counts as using every metric.
+// Scan reads every configured file and, when WithAPI is set, GET /api/v1/rules.
+// On a partial failure the returned consumers are still usable: parsed rules
+// are exact, and each failed file, expression, or API call counts as using
+// every metric.
 func (s *Scanner) Scan(ctx context.Context) ([]graph.Consumer, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -97,6 +114,22 @@ func (s *Scanner) Scan(ctx context.Context) ([]graph.Consumer, error) {
 			consumers = append(consumers, found...)
 			if ferr != nil {
 				failures = append(failures, ferr)
+			}
+		}
+	}
+
+	if s.apiURL != "" {
+		found, err := s.scanAPI(ctx, seen)
+		if err != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			return sorted(append(consumers, found...)), errors.Join(joinFailures(failures), err)
+		}
+		consumers = append(consumers, found...)
+		if err != nil {
+			var ferr *FileError
+			if errors.As(err, &ferr) {
+				failures = append(failures, ferr)
+			} else {
+				failures = append(failures, &FileError{Path: "prometheus", Err: err})
 			}
 		}
 	}

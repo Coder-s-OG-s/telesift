@@ -59,7 +59,7 @@ The commands in `internal/cli` wire these steps together. `telesift scan` and `t
 | `pkg/scanner` | Interface for consumer scanners | `Scanner` |
 | `pkg/promql` | Turns a PromQL expression into the metrics and labels it reads | `Refs` |
 | `pkg/recommend` | Turns a graph into safe cuts | `Recommend`, `WithOptions`, `Options`, `DefaultProtect`, `SeriesSaved` |
-| `pkg/scanner/promrules` | Reads Prometheus rule files | `Scanner`, `New` |
+| `pkg/scanner/promrules` | Reads Prometheus rule files and GET /api/v1/rules | `Scanner`, `New`, `WithAPI` |
 | `pkg/scanner/grafana` | Reads Grafana dashboard JSON and the HTTP API | `Scanner`, `New`, `WithAPI` |
 | `pkg/scanner/promquerylog` | Reads Prometheus query logs | `Scanner`, `New` |
 | `pkg/scanner/sloth` | Reads Sloth SLO specs | `Scanner`, `New` |
@@ -96,7 +96,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `internal/config` | An invalid config entry is an error, including a token pasted inline. The field path is part of the error. |
 | `otelpolicy` emitter | Recommendations the format can't express safely are skipped and counted, not approximated. |
 | `promrelabel` emitter | Only `drop_metric` is written. `drop_label` is skipped: a scrape-time label drop makes series collide, and a recording rule would need the metric type. |
-| `promrules` scanner | A file or expression that cannot be parsed counts as every metric and every label. Template label names are added to every ref in the rule. PromQL in `query`, `graphLink`, and `tableLink` counts as used, and a non-literal call counts as every metric. A directory symlink that cannot be read fails the scan closed. |
+| `promrules` scanner | A file or expression that cannot be parsed counts as every metric and every label. Template label names are added to every ref in the rule. PromQL in `query`, `graphLink`, and `tableLink` counts as used, and a non-literal call counts as every metric. A directory symlink that cannot be read fails the scan closed. A failed GET /api/v1/rules counts as every metric. The token is not written into the error. |
 
 ## Where to add things
 
