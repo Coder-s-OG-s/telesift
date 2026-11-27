@@ -1,0 +1,82 @@
+{
+  "uid": "http",
+  "title": "HTTP",
+  "templating": {
+    "list": [
+      {
+        "name": "job",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prom" },
+        "query": "label_values(http_requests_total, job)"
+      },
+      {
+        "name": "code",
+        "type": "query",
+        "query": {
+          "query": "query_result(count(http_requests_total))",
+          "refId": "StandardVariableQuery"
+        }
+      },
+      {
+        "name": "env",
+        "type": "custom",
+        "query": "prod,dev"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requests",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "targets": [
+        {
+          "expr": "sum by (code) (rate(http_requests_total{job=\"$job\"}[$__rate_interval]))",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Details",
+      "type": "row",
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 3,
+          "title": "By metric",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "rate(${metric}{job=\"api\"}[5m])",
+              "legendFormat": "{{pod}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Names",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "{__name__=~\"http_.*\"}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Logs",
+      "type": "logs",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "expr": "{job=\"api\"}"
+        }
+      ]
+    }
+  ]
+}
