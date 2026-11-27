@@ -1,0 +1,31 @@
+version: "prometheus/v1"
+service: checkout
+slos:
+  - name: http-availability
+    objective: 99.9
+    sli:
+      events:
+        errorQuery: sum(rate(http_requests_total{code=~"5.."}[{{.window}}]))
+        totalQuery: sum by (job) (rate(http_requests_total[{{.window}}]))
+  - name: http-latency
+    objective: 99
+    sli:
+      raw:
+        errorRatioQuery: |
+          sum(rate(http_request_duration_seconds_bucket{le="0.5"}[{{ .window }}]))
+          /
+          sum(rate(http_request_duration_seconds_count[{{ .window }}]))
+---
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: checkout-crd
+spec:
+  service: checkout
+  slos:
+    - name: crd-availability
+      objective: 99.9
+      sli:
+        events:
+          errorQuery: sum(rate(grpc_server_handled_total{grpc_code=~"Unknown|Internal"}[{{.window}}]))
+          totalQuery: sum(rate(grpc_server_handled_total[{{.window}}]))
