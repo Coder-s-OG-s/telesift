@@ -60,7 +60,7 @@ The commands in `internal/cli` wire these steps together. `telesift scan` and `t
 | `pkg/promql` | Turns a PromQL expression into the metrics and labels it reads | `Refs` |
 | `pkg/recommend` | Turns a graph into safe cuts | `Recommend`, `WithOptions`, `Options`, `DefaultProtect`, `SeriesSaved` |
 | `pkg/scanner/promrules` | Reads Prometheus rule files | `Scanner`, `New` |
-| `pkg/scanner/grafana` | Reads Grafana dashboard JSON | `Scanner`, `New` |
+| `pkg/scanner/grafana` | Reads Grafana dashboard JSON and the HTTP API | `Scanner`, `New`, `WithAPI` |
 | `pkg/scanner/promquerylog` | Reads Prometheus query logs | `Scanner`, `New` |
 | `pkg/scanner/sloth` | Reads Sloth SLO specs | `Scanner`, `New` |
 | `pkg/scanner/openslo` | Reads OpenSLO specs | `Scanner`, `New` |
@@ -85,6 +85,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `scanner/sloth` queries | An SLO query that cannot be parsed, and an SLO with no query, counts as every metric. The queries that did parse are kept. |
 | `scanner/openslo` indicatorRef | A reference to an SLI that is not in the scan counts as every metric. A known non-Prometheus source is skipped. |
 | `scanner/perses` query | A query that cannot be parsed, and a query plugin that is not Prometheus, counts as every metric. The queries that did parse are kept. |
+| `scanner/grafana` API | A failed dashboard search or a failed dashboard fetch counts as every metric. The service account token is not written into the error. |
 | `graph.Ref` matching | An invalid pattern matches **every** metric rather than none. |
 | `Graph.LabelsUsed` | A pattern reference or `AllLabels` means every label of the metric counts as read. |
 | `promql.Refs` | Only `sum` and `group` narrow the labels read to their `by (...)` list. Every other aggregation, including ones PromQL adds later, reads every label, because its result depends on how many series are in each group. A selector without an aggregation, a `without (...)`, a regex name and a join without `on (...)` read every label too. An expression that doesn't parse is an error, and the caller counts it as every metric. |
