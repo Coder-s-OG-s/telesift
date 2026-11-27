@@ -63,6 +63,7 @@ The commands in `internal/cli` wire these steps together. `telesift scan` and `t
 | `pkg/scanner/grafana` | Reads Grafana dashboard JSON | `Scanner`, `New` |
 | `pkg/scanner/promquerylog` | Reads Prometheus query logs | `Scanner`, `New` |
 | `pkg/scanner/sloth` | Reads Sloth SLO specs | `Scanner`, `New` |
+| `pkg/scanner/openslo` | Reads OpenSLO specs | `Scanner`, `New` |
 | `pkg/emit` | Interface for output formats | `Emitter` |
 | `pkg/emit/otelpolicy` | Writes OTEP 4738 Telemetry Policies | `Emitter`, `Policies` |
 | `pkg/emit/promrelabel` | Writes Prometheus `metric_relabel_configs` for whole-metric drops | `Emitter` |
@@ -81,6 +82,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `scanner/grafana` variables | A variable in metric position becomes `NamePattern` `.+`. A variable inside a label matcher stays a matcher. |
 | `scanner/promquerylog` time window | A log line with no usable timestamp is kept. Dropping it could hide a query that is still in the window. |
 | `scanner/sloth` queries | An SLO query that cannot be parsed, and an SLO with no query, counts as every metric. The queries that did parse are kept. |
+| `scanner/openslo` indicatorRef | A reference to an SLI that is not in the scan counts as every metric. A known non-Prometheus source is skipped. |
 | `graph.Ref` matching | An invalid pattern matches **every** metric rather than none. |
 | `Graph.LabelsUsed` | A pattern reference or `AllLabels` means every label of the metric counts as read. |
 | `promql.Refs` | Only `sum` and `group` narrow the labels read to their `by (...)` list. Every other aggregation, including ones PromQL adds later, reads every label, because its result depends on how many series are in each group. A selector without an aggregation, a `without (...)`, a regex name and a join without `on (...)` read every label too. An expression that doesn't parse is an error, and the caller counts it as every metric. |
