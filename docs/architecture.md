@@ -58,6 +58,7 @@ The commands in `internal/cli` wire these steps together. `telesift scan` and `t
 | `pkg/recommend` | Turns a graph into safe cuts | `Recommend`, `WithOptions`, `Options`, `DefaultProtect` |
 | `pkg/emit` | Interface for output formats | `Emitter` |
 | `pkg/emit/otelpolicy` | Writes OTEP 4738 Telemetry Policies | `Emitter`, `Policies` |
+| `pkg/emit/promrelabel` | Writes Prometheus `metric_relabel_configs` for whole-metric drops | `Emitter` |
 
 Code under `pkg/` is meant to be reusable by other projects, so changes to its exported API need extra care (see [GOVERNANCE.md](../GOVERNANCE.md)). Code under `internal/` can change freely.
 
@@ -76,6 +77,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `recommend.DefaultProtect` | `up`, `ALERTS`, `ALERTS_FOR_STATE` and `scrape_.*` are never recommended, even when unused. |
 | Protect list parsing | An invalid protect entry is an error, so telesift never runs without a protection the user asked for. |
 | `otelpolicy` emitter | Recommendations the format can't express safely are skipped and counted, not approximated. |
+| `promrelabel` emitter | Only `drop_metric` is written. `drop_label` is skipped: a scrape-time label drop makes series collide, and a recording rule would need the metric type. |
 
 ## Where to add things
 
