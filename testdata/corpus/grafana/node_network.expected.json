@@ -1,0 +1,9 @@
+{
+  "refs": [
+    {
+      "name": "node_network_receive_bytes_total",
+      "labels": ["device", "job"],
+      "allLabels": true
+    }
+  ]
+}
