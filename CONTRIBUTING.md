@@ -108,7 +108,7 @@ This adds a line like:
 Signed-off-by: Your Name <you@example.com>
 ```
 
-The name and email must match the commit author (`git config user.name` and `git config user.email`). The **DCO** check on every pull request fails if any commit is missing a matching sign-off.
+The name and email must match the commit author (`git config user.name` and `git config user.email`). The **DCO** check on every pull request fails if any commit is missing a matching sign-off. Dependabot can't sign off, so commits in pull requests it opens are skipped.
 
 **Forgot to sign off?**
 
