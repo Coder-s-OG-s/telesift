@@ -50,6 +50,7 @@ The commands in `internal/cli` wire these steps together. `telesift scan` and `t
 | --- | --- | --- |
 | `cmd/telesift` | Program entry point; only calls `internal/cli` | `main` |
 | `internal/cli` | Command-line commands (cobra) | `NewRootCommand` |
+| `internal/config` | Loads telesift.yaml and merges flags | `Load`, `Config` |
 | `internal/report` | Builds and renders the scan report | `Build`, `Write`, `Report` |
 | `internal/version` | Build information set with `-ldflags` | `Version`, `String` |
 | `pkg/graph` | The usage graph and its JSON form | `Graph`, `Metric`, `Consumer`, `Ref`, `ReadJSON` |
@@ -77,6 +78,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `recommend.SeriesSaved` | The series saved by dropping a label is the metric's series count minus `count(count without (label) (metric))`. If that count is missing or cannot be subtracted, `SeriesSaved` stays 0 and the report says "not estimated". The number of distinct label values is not treated as a series count. |
 | `recommend.DefaultProtect` | `up`, `ALERTS`, `ALERTS_FOR_STATE` and `scrape_.*` are never recommended, even when unused. |
 | Protect list parsing | An invalid protect entry is an error, so telesift never runs without a protection the user asked for. |
+| `internal/config` | An invalid config entry is an error, including a token pasted inline. The field path is part of the error. |
 | `otelpolicy` emitter | Recommendations the format can't express safely are skipped and counted, not approximated. |
 | `promrelabel` emitter | Only `drop_metric` is written. `drop_label` is skipped: a scrape-time label drop makes series collide, and a recording rule would need the metric type. |
 
