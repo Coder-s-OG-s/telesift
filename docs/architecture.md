@@ -55,7 +55,7 @@ The commands in `internal/cli` wire these steps together. `telesift scan` and `t
 | `pkg/graph` | The usage graph and its JSON form | `Graph`, `Metric`, `Consumer`, `Ref`, `ReadJSON` |
 | `pkg/inventory` | Interface for producer inventories | `Inventory` |
 | `pkg/scanner` | Interface for consumer scanners | `Scanner` |
-| `pkg/recommend` | Turns a graph into safe cuts | `Recommend`, `WithOptions`, `Options`, `DefaultProtect` |
+| `pkg/recommend` | Turns a graph into safe cuts | `Recommend`, `WithOptions`, `Options`, `DefaultProtect`, `SeriesSaved` |
 | `pkg/emit` | Interface for output formats | `Emitter` |
 | `pkg/emit/otelpolicy` | Writes OTEP 4738 Telemetry Policies | `Emitter`, `Policies` |
 | `pkg/emit/promrelabel` | Writes Prometheus `metric_relabel_configs` for whole-metric drops | `Emitter` |
@@ -74,6 +74,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `graph.Ref` matching | An invalid pattern matches **every** metric rather than none. |
 | `Graph.LabelsUsed` | A pattern reference or `AllLabels` means every label of the metric counts as read. |
 | `recommend.WithOptions` | Only metrics with zero consumers get `drop_metric`; `drop_label` is skipped if any consumer may read all labels. |
+| `recommend.SeriesSaved` | The series saved by dropping a label is the metric's series count minus `count(count without (label) (metric))`. If that count is missing or cannot be subtracted, `SeriesSaved` stays 0 and the report says "not estimated". The number of distinct label values is not treated as a series count. |
 | `recommend.DefaultProtect` | `up`, `ALERTS`, `ALERTS_FOR_STATE` and `scrape_.*` are never recommended, even when unused. |
 | Protect list parsing | An invalid protect entry is an error, so telesift never runs without a protection the user asked for. |
 | `otelpolicy` emitter | Recommendations the format can't express safely are skipped and counted, not approximated. |
