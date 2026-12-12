@@ -1,0 +1,30 @@
+# kube-prometheus-stack values for the telesift demo. Kept small so it runs
+# on a laptop: one Prometheus, Grafana, node-exporter and kube-state-metrics,
+# no Alertmanager.
+fullnameOverride: kps
+
+alertmanager:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    # Log every PromQL query, so the query log scanner has something to read.
+    # A bare file name goes into an emptyDir at /var/log/prometheus.
+    queryLogFile: query.log
+    retention: 6h
+    # Pick up the example app's ServiceMonitor, which has no Helm labels.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+
+grafana:
+  fullnameOverride: kps-grafana
+  adminPassword: telesift-demo
+  # Read-only anonymous access, so telesift can read dashboards from the
+  # Grafana API without a token. Only for this local demo.
+  grafana.ini:
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
