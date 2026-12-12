@@ -3,6 +3,11 @@ name: DCO
 # Every commit in a pull request must carry a Signed-off-by line that matches
 # its author, as required by the Developer Certificate of Origin
 # (https://developercertificate.org). Sign commits with `git commit -s`.
+#
+# Dependabot can't sign off, so its commits are skipped. A commit is skipped
+# only when the pull request was opened by the dependabot[bot] account AND the
+# commit author is Dependabot's own identity. Anyone can set a git author
+# name, but only GitHub can open a pull request as dependabot[bot].
 
 on:
   pull_request:
@@ -23,12 +28,16 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          bot="dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>"
           failed=0
           for sha in $(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA"); do
             author="$(git log -1 --format='%an <%ae>' "$sha")"
             subject="$(git log -1 --format='%s' "$sha")"
-            if git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$sha" | grep -Fqx "$author"; then
+            if [ "$PR_AUTHOR" = "dependabot[bot]" ] && [ "$author" = "$bot" ]; then
+              echo "SKIP    $sha $subject (Dependabot)"
+            elif git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$sha" | grep -Fqx "$author"; then
               echo "OK      $sha $subject"
             else
               echo "MISSING $sha $subject"

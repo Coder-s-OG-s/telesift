@@ -1,0 +1,38 @@
+# telesift config. Copy it to ./telesift.yaml.
+# Flags override these values. An empty flag leaves the file value.
+# Put secrets in files or name an environment variable. Do not paste a token here.
+
+prometheus:
+  url: http://prometheus:9090
+  bearerTokenFile: /var/run/secrets/prometheus/token
+  bearerTokenEnv: PROMETHEUS_TOKEN
+
+rules:
+  files:
+    - ./rules/**/*.yaml
+
+grafana:
+  url: http://grafana:3000
+  dashboards:
+    - ./dashboards/*.json
+  tokenFile: /var/run/secrets/grafana/token
+  tokenEnv: GRAFANA_TOKEN
+
+queryLog:
+  file: /prometheus/query.log
+  since: 720h
+
+slos:
+  sloth:
+    - ./slos/*.yaml
+  openslo:
+    - ./openslo/*.yaml
+
+recommend:
+  # RE2, matched against the whole metric name. "up" is exact.
+  # "ALERTS.*" matches ALERTS and ALERTS_FOR_STATE.
+  protect:
+    - up
+    - ALERTS
+    - ALERTS_FOR_STATE
+    - scrape_.*

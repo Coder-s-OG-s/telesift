@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
@@ -91,6 +92,32 @@ func TestWriteEmptyGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	golden(t, "empty.txt", buf.Bytes())
+}
+
+func TestSeriesSavedText(t *testing.T) {
+	g := graph.New()
+	g.AddMetric(graph.Metric{Name: "http_requests_total", Series: 100, Labels: map[string]int64{"pod": 40, "code": 4}})
+	if err := g.AddConsumer(graph.Consumer{
+		ID:   "grafana:http/panel/1",
+		Kind: graph.KindDashboard,
+		Refs: []graph.Ref{{Signal: graph.SignalMetric, Name: "http_requests_total", Labels: []string{"method"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recs := recommend.ApplySeriesSaved(recommend.Recommend(g), g, map[recommend.SeriesKey]int64{
+		{Metric: "http_requests_total", Label: "pod"}: 40,
+	})
+	var buf bytes.Buffer
+	if err := Write(&buf, Build(g, recs), Text); err != nil {
+		t.Fatal(err)
+	}
+	text := buf.String()
+	if !strings.Contains(text, "http_requests_total  pod") || !strings.Contains(text, "60") {
+		t.Fatalf("estimated saving missing:\n%s", text)
+	}
+	if !strings.Contains(text, "not estimated") {
+		t.Fatalf("missing estimate was not labeled:\n%s", text)
+	}
 }
 
 func TestWriteIsStable(t *testing.T) {

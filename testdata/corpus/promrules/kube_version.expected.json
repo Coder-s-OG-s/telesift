@@ -1,0 +1,9 @@
+{
+  "refs": [
+    {
+      "name": "kubernetes_build_info",
+      "labels": ["cluster", "git_version", "job"],
+      "allLabels": false
+    }
+  ]
+}
