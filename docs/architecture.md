@@ -114,5 +114,5 @@ Consumer IDs are prefixed with the scanner name, for example `grafana:<dashboard
 
 - Unit tests sit next to the code (`*_test.go`) and are table-driven where possible.
 - Output that users read is checked with golden files in a `testdata/` directory next to the test. Regenerate them with `-update`, for example `go test ./internal/report -update`, and review the diff.
-- The shared corpus in `testdata/corpus/` will drive conformance tests that check scanners never miss a real use.
+- The shared corpus in `testdata/corpus/` drives conformance tests. `pkg/scanner/conformance` checks that a scanner reports every expected metric and label. Extra references are fine.
 - CI runs the same checks as `make check` on Linux, macOS and Windows, plus a DCO sign-off check.

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 	"github.com/Coder-s-OG-s/telesift/pkg/scanner"
+	"github.com/Coder-s-OG-s/telesift/pkg/scanner/conformance"
 )
 
 var _ scanner.Scanner = (*Scanner)(nil)
@@ -546,6 +547,37 @@ func TestMatchDoubleStar(t *testing.T) {
 	}
 	if matchDoubleStar("rules/**/*.yaml", "rules/a/b.yml") {
 		t.Fatal("extension should not match")
+	}
+}
+
+func TestCorpusExpectedRefs(t *testing.T) {
+	dir := filepath.Dir(corpusPath(t))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var checked int
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || (filepath.Ext(name) != ".yaml" && filepath.Ext(name) != ".yml") {
+			continue
+		}
+		input := filepath.Join(dir, name)
+		expected := strings.TrimSuffix(input, filepath.Ext(input)) + ".expected.json"
+		if _, err := os.Stat(expected); err != nil {
+			continue
+		}
+		consumers, err := New(input).Scan(context.Background())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := conformance.Check(input, consumers); err != nil {
+			t.Errorf("%v", err)
+		}
+		checked++
+	}
+	if checked < 2 {
+		t.Fatalf("checked %d corpus files, want at least the two excerpts", checked)
 	}
 }
 
