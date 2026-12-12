@@ -49,7 +49,7 @@ telesift is pre-alpha. Most commands are not implemented yet.`,
 	root.AddCommand(
 		newVersionCommand(),
 		newScanCommand(&path, &over),
-		newRecommendCommand(),
+		newRecommendCommand(&path, &over),
 		newExplainCommand(),
 	)
 	return root
@@ -76,17 +76,6 @@ func newScanCommand(path *string, over *config.Overrides) *cobra.Command {
 			if _, err := config.Load(*path, *over); err != nil {
 				return err
 			}
-			return errNotImplemented
-		},
-	}
-}
-
-func newRecommendCommand() *cobra.Command {
-	return &cobra.Command{
-		Use:   "recommend",
-		Short: "Generate policies for safe cuts (planned)",
-		Args:  cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
 			return errNotImplemented
 		},
 	}
