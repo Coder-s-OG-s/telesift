@@ -13,15 +13,22 @@ import (
 )
 
 // sourceBuilders is how this command reaches a concrete inventory or scanner.
-// The fields stay nil until those packages are linked. A configured source
-// with a nil builder is an error, not an empty scan. Tests set the fields.
-var sourceBuilders struct {
+// The real builders live in sources.go. A configured source with a nil
+// builder is an error, not an empty scan. Tests replace the fields.
+var sourceBuilders = struct {
 	prometheus func(config.Config) (inventory.Inventory, error)
 	rules      func(config.Config) (scanner.Scanner, error)
 	grafana    func(config.Config) (scanner.Scanner, error)
 	queryLog   func(config.Config) (scanner.Scanner, error)
 	sloth      func(config.Config) (scanner.Scanner, error)
 	openslo    func(config.Config) (scanner.Scanner, error)
+}{
+	prometheus: buildPrometheus,
+	rules:      buildRules,
+	grafana:    buildGrafana,
+	queryLog:   buildQueryLog,
+	sloth:      buildSloth,
+	openslo:    buildOpenSLO,
 }
 
 func runScan(ctx context.Context, out io.Writer, cfg *config.Config, graphOut, format string) error {
@@ -60,7 +67,9 @@ func sources(cfg *config.Config) (inventory.Inventory, []scanner.Scanner, error)
 		configured bool
 		build      func(config.Config) (scanner.Scanner, error)
 	}{
-		{"rules", len(cfg.Rules.Files) > 0, sourceBuilders.rules},
+		// With a Prometheus URL, the rules it is running are read from its
+		// API as well, so alerts that only live on the server still count.
+		{"rules", len(cfg.Rules.Files) > 0 || cfg.Prometheus.URL != "", sourceBuilders.rules},
 		{"grafana", cfg.Grafana.URL != "" || len(cfg.Grafana.Dashboards) > 0, sourceBuilders.grafana},
 		{"query log", cfg.QueryLog.File != "", sourceBuilders.queryLog},
 		{"sloth", len(cfg.SLOs.Sloth) > 0, sourceBuilders.sloth},

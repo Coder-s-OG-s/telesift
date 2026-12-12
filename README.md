@@ -4,7 +4,7 @@
 
 `telesift` is an open-source, vendor-neutral tool that works out which metrics, logs and traces in your cluster are never used by any dashboard, alert, SLO or query, and then generates [OpenTelemetry Telemetry Policies](https://github.com/open-telemetry/opentelemetry-specification/pull/4738) to drop, aggregate or sample them.
 
-> **Status: pre-alpha.** This repository is at the design stage. Nothing described below is implemented yet. The commands and file formats show the intended design and will change. `telesift` is a working name. See the [Roadmap](#roadmap) for what gets built first, and [Contributing](#contributing) if you want to help build it.
+> **Status: pre-alpha.** The v0.0.1 pieces are in: `scan`, `recommend` and `explain` work against Prometheus, rule files, Grafana, Perses, Sloth, OpenSLO and the Prometheus query log. Flags and file formats may still change, and there is no release yet. `telesift` is a working name. See the [Roadmap](#roadmap) for what gets built first, and [Contributing](#contributing) if you want to help build it.
 
 ---
 
@@ -260,7 +260,7 @@ make build              # or: go build -o bin/telesift ./cmd/telesift
 make check              # vet, lint, tests and format check, the same as CI
 ```
 
-`telesift scan` exists but returns "not implemented yet" until the MVP lands. `telesift recommend --from graph.json` writes OpenTelemetry policies or Prometheus relabel rules from a saved usage graph.
+`telesift scan` reads the sources in `telesift.yaml` (see [examples/telesift.yaml](examples/telesift.yaml)) and prints the report; `--graph-out graph.json` saves the usage graph. `telesift recommend --from graph.json` writes OpenTelemetry policies or Prometheus relabel rules from that graph, and `telesift explain <metric> --from graph.json` shows who uses a metric.
 
 ## Contributing
 

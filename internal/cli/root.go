@@ -2,7 +2,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -10,9 +9,6 @@ import (
 	"github.com/Coder-s-OG-s/telesift/internal/config"
 	"github.com/Coder-s-OG-s/telesift/internal/version"
 )
-
-// errNotImplemented is returned by commands that are planned but not built.
-var errNotImplemented = errors.New("not implemented yet: see the roadmap in README.md")
 
 // NewRootCommand returns the top-level telesift command.
 func NewRootCommand() *cobra.Command {
@@ -23,7 +19,7 @@ func NewRootCommand() *cobra.Command {
 rules, SLOs and queries actually use, then recommends safe cuts and writes them
 as OpenTelemetry Telemetry Policies for review.
 
-telesift is pre-alpha. Most commands are not implemented yet.`,
+telesift is pre-alpha: flags and output formats may still change.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}

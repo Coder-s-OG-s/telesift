@@ -56,16 +56,18 @@ func TestScanRejectsBadConfig(t *testing.T) {
 	}
 }
 
-func TestScanUnlinkedSourceWritesNothing(t *testing.T) {
+// A source that fails stops the scan before any graph is written. Port 1
+// on loopback refuses connections, so this never leaves the machine.
+func TestScanFailingSourceWritesNothing(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "telesift.yaml")
-	body := []byte("prometheus:\n  url: http://prometheus:9090\nrules:\n  files:\n    - rules.yaml\n")
+	body := []byte("prometheus:\n  url: http://127.0.0.1:1\nrules:\n  files:\n    - rules.yaml\n")
 	if err := os.WriteFile(path, body, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	graphPath := filepath.Join(dir, "graph.json")
 	_, err := run(t, "scan", "--config", path, "--graph-out", graphPath)
-	if err == nil || !strings.Contains(err.Error(), "prometheus: inventory is not linked") {
+	if err == nil || !strings.Contains(err.Error(), "prometheus") {
 		t.Fatalf("scan: %v", err)
 	}
 	if _, statErr := os.Stat(graphPath); !os.IsNotExist(statErr) {
@@ -181,6 +183,6 @@ func mustOpen(t *testing.T, path string) *os.File {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	return f
 }

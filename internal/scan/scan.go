@@ -169,7 +169,7 @@ func writeGraph(path string, g *graph.Graph) error {
 		err = cerr
 	}
 	if err != nil {
-		os.Remove(path)
+		_ = os.Remove(path) // best effort: the write already failed
 		return fmt.Errorf("scan: write graph: %w", err)
 	}
 	return nil
