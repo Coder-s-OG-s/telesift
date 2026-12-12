@@ -1,0 +1,41 @@
+apiVersion: openslo/v1
+kind: SLO
+metadata:
+  name: http-availability
+spec:
+  service: checkout
+  indicator:
+    metadata:
+      name: http-availability
+    spec:
+      ratioMetric:
+        counter: true
+        good:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: sum(rate(http_requests_total{code=~"2.."}[{{.window}}]))
+        total:
+          metricSource:
+            type: Prometheus
+            spec:
+              query: sum(rate(http_requests_total[{{.window}}]))
+---
+apiVersion: openslo/v1
+kind: SLI
+metadata:
+  name: http-latency
+spec:
+  thresholdMetric:
+    metricSource:
+      type: Prometheus
+      spec:
+        query: sum(rate(http_request_duration_seconds_bucket{le="0.5"}[5m]))
+---
+apiVersion: openslo/v1
+kind: SLO
+metadata:
+  name: http-latency-slo
+spec:
+  service: checkout
+  indicatorRef: http-latency
