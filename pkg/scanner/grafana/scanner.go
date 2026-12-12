@@ -17,6 +17,11 @@
 // A file that cannot be read or parsed counts as every metric, and Scan
 // still returns the other files. One bad file is never treated as "no
 // dashboards".
+//
+// WithAPI reads the same dashboards from the Grafana HTTP API. The service
+// account token comes from a string, a file, or an environment variable,
+// and it is never written into an error. A failed search or a failed
+// dashboard fetch counts as every metric.
 package grafana
 
 import (
@@ -25,10 +30,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 )
@@ -49,9 +56,18 @@ func (e *FileError) Error() string {
 // Unwrap returns the underlying error.
 func (e *FileError) Unwrap() error { return e.Err }
 
-// Scanner reads Grafana dashboard JSON files.
+// Scanner reads Grafana dashboard JSON files and, with WithAPI, the HTTP API.
 type Scanner struct {
 	paths []string
+
+	apiURL      string
+	bearer      string
+	tokenFile   string
+	tokenEnv    string
+	timeout     time.Duration
+	httpClient  *http.Client
+	concurrency int
+	pageLimit   int
 }
 
 // New returns a scanner for the given files, directories and globs.
@@ -64,9 +80,10 @@ func New(paths ...string) *Scanner {
 // Name implements scanner.Scanner.
 func (*Scanner) Name() string { return "grafana" }
 
-// Scan reads every configured file. On a partial failure the returned
-// consumers are still usable: parsed panels are exact, and each failed
-// file counts as using every metric.
+// Scan reads every configured file and, when WithAPI is set, the Grafana
+// HTTP API. On a partial failure the returned consumers are still usable:
+// parsed panels are exact, and each failed file or dashboard counts as
+// using every metric.
 func (s *Scanner) Scan(ctx context.Context) ([]graph.Consumer, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -95,6 +112,17 @@ func (s *Scanner) Scan(ctx context.Context) ([]graph.Consumer, error) {
 			if ferr != nil {
 				failures = append(failures, ferr)
 			}
+		}
+	}
+
+	if s.apiURL != "" {
+		found, err := s.scanAPI(ctx, seen)
+		if err != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			return sorted(append(consumers, found...)), errors.Join(joinFailures(failures), err)
+		}
+		consumers = append(consumers, found...)
+		if err != nil {
+			return sorted(consumers), errors.Join(joinFailures(failures), err)
 		}
 	}
 

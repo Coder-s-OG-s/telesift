@@ -17,7 +17,7 @@ import (
 var _ scanner.Scanner = (*Scanner)(nil)
 
 func TestScanCorpus(t *testing.T) {
-	consumers, err := New(corpusPath(t, "http.json")).Scan(context.Background())
+	consumers, err := New(corpusPath(t)).Scan(context.Background())
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
@@ -464,7 +464,7 @@ func TestScanCancelKeepsFileError(t *testing.T) {
 func TestScanCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	consumers, err := New(corpusPath(t, "http.json")).Scan(ctx)
+	consumers, err := New(corpusPath(t)).Scan(ctx)
 	if !errors.Is(err, context.Canceled) || len(consumers) != 0 {
 		t.Fatalf("canceled: %v %v", err, ids(consumers))
 	}
@@ -526,13 +526,14 @@ func (c *errAfter) Err() error {
 	return c.Context.Err()
 }
 
-func corpusPath(t *testing.T, name string) string {
+// corpusPath is the Grafana dashboard in the shared test corpus.
+func corpusPath(t *testing.T) string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("runtime.Caller failed")
 	}
-	return filepath.Join(filepath.Dir(file), "..", "..", "..", "testdata", "corpus", "grafana", name)
+	return filepath.Join(filepath.Dir(file), "..", "..", "..", "testdata", "corpus", "grafana", "http.json")
 }
 
 func writeDash(t *testing.T, path, uid string) {
