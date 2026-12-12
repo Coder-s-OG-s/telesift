@@ -1,0 +1,59 @@
+kind: Dashboard
+metadata:
+  name: http
+  project: checkout
+spec:
+  variables:
+    - kind: ListVariable
+      spec:
+        name: job
+        plugin:
+          kind: PrometheusLabelValuesVariable
+          spec:
+            labelName: job
+            matchers:
+              - 'http_requests_total{code=~"$code"}'
+    - kind: TextVariable
+      spec:
+        name: title
+        value: HTTP
+  panels:
+    rate:
+      kind: Panel
+      spec:
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'sum(rate(http_requests_total{job="$job"}[$__rate_interval]))'
+                  seriesNameFormat: "{{code}}"
+    latency:
+      kind: Panel
+      spec:
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=~"$job"}[$interval])))'
+---
+apiVersion: perses.dev/v1alpha1
+kind: PersesDashboard
+metadata:
+  name: grpc
+  namespace: payments
+spec:
+  panels:
+    up:
+      kind: Panel
+      spec:
+        queries:
+          - kind: TimeSeriesQuery
+            spec:
+              plugin:
+                kind: PrometheusTimeSeriesQuery
+                spec:
+                  query: 'up{job="grpc"}'
