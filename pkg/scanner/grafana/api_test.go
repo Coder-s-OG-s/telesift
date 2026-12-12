@@ -19,7 +19,7 @@ import (
 )
 
 func TestAPIMatchesFileScan(t *testing.T) {
-	corpus := corpusPath(t, "http.json")
+	corpus := corpusPath(t)
 	corpusBody, err := os.ReadFile(corpus)
 	if err != nil {
 		t.Fatal(err)
@@ -49,11 +49,11 @@ func TestAPIMatchesFileScan(t *testing.T) {
 				t.Errorf("limit: %d", limit)
 			}
 			if page < 1 || page > len(order) {
-				w.Write([]byte(`[]`))
+				_, _ = w.Write([]byte(`[]`))
 				return
 			}
 			hit := []map[string]string{{"uid": order[page-1], "type": "dash-db"}}
-			json.NewEncoder(w).Encode(hit)
+			_ = json.NewEncoder(w).Encode(hit)
 		case strings.HasPrefix(r.URL.Path, "/api/dashboards/uid/"):
 			uid := strings.TrimPrefix(r.URL.Path, "/api/dashboards/uid/")
 			wrapped := struct {
@@ -62,7 +62,7 @@ func TestAPIMatchesFileScan(t *testing.T) {
 					Slug string `json:"slug"`
 				} `json:"meta"`
 			}{Dashboard: bodies[uid]}
-			json.NewEncoder(w).Encode(wrapped)
+			_ = json.NewEncoder(w).Encode(wrapped)
 		default:
 			http.NotFound(w, r)
 		}
@@ -88,14 +88,14 @@ func TestAPIMatchesFileScan(t *testing.T) {
 }
 
 func TestAPIRetries429Once(t *testing.T) {
-	body, err := os.ReadFile(corpusPath(t, "http.json"))
+	body, err := os.ReadFile(corpusPath(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var dashHits int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/search" {
-			w.Write([]byte(`[{"uid":"http","type":"dash-db"}]`))
+			_, _ = w.Write([]byte(`[{"uid":"http","type":"dash-db"}]`))
 			return
 		}
 		dashHits++
@@ -104,7 +104,7 @@ func TestAPIRetries429Once(t *testing.T) {
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]json.RawMessage{"dashboard": body})
+		_ = json.NewEncoder(w).Encode(map[string]json.RawMessage{"dashboard": body})
 	}))
 	t.Cleanup(srv.Close)
 
@@ -115,7 +115,7 @@ func TestAPIRetries429Once(t *testing.T) {
 	if dashHits != 2 {
 		t.Fatalf("dashboard requests: %d", dashHits)
 	}
-	want, err := New(corpusPath(t, "http.json")).Scan(context.Background())
+	want, err := New(corpusPath(t)).Scan(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestAPIFailureCountsAsEveryMetric(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(`{"message":"bad token super-secret-token"}`))
+		_, _ = w.Write([]byte(`{"message":"bad token super-secret-token"}`))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -149,9 +149,9 @@ func TestAPIOneDashboardFails(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/search":
-			w.Write([]byte(`[{"uid":"ok","type":"dash-db"},{"uid":"missing","type":"dash-db"},{"uid":"","type":"dash-folder"}]`))
+			_, _ = w.Write([]byte(`[{"uid":"ok","type":"dash-db"},{"uid":"missing","type":"dash-db"},{"uid":"","type":"dash-folder"}]`))
 		case "/api/dashboards/uid/ok":
-			w.Write([]byte(`{"dashboard":{"uid":"ok","panels":[{"id":1,"targets":[{"expr":"up"}]}]}}`))
+			_, _ = w.Write([]byte(`{"dashboard":{"uid":"ok","panels":[{"id":1,"targets":[{"expr":"up"}]}]}}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -175,7 +175,7 @@ func TestAPITokenFile(t *testing.T) {
 	var auth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization")
-		w.Write([]byte(`[]`))
+		_, _ = w.Write([]byte(`[]`))
 	}))
 	t.Cleanup(srv.Close)
 	consumers, err := New().WithAPI(srv.URL, WithBearerTokenFile(tokenPath), WithHTTPClient(srv.Client())).Scan(context.Background())
@@ -195,7 +195,7 @@ func TestAPITokenEnv(t *testing.T) {
 	var auth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization")
-		w.Write([]byte(`[]`))
+		_, _ = w.Write([]byte(`[]`))
 	}))
 	t.Cleanup(srv.Close)
 	if _, err := New().WithAPI(srv.URL, WithBearerTokenEnv("TELESIFT_TEST_GRAFANA_TOKEN"), WithHTTPClient(srv.Client())).Scan(context.Background()); err != nil {
@@ -228,7 +228,7 @@ func TestAPIConcurrencyLimit(t *testing.T) {
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/search" {
-			w.Write([]byte(`[{"uid":"a","type":"dash-db"},{"uid":"b","type":"dash-db"}]`))
+			_, _ = w.Write([]byte(`[{"uid":"a","type":"dash-db"},{"uid":"b","type":"dash-db"}]`))
 			return
 		}
 		mu.Lock()
@@ -239,7 +239,7 @@ func TestAPIConcurrencyLimit(t *testing.T) {
 			close(first)
 			<-release
 		}
-		w.Write([]byte(`{"dashboard":{"uid":"x","panels":[{"id":1,"targets":[{"expr":"up"}]}]}}`))
+		_, _ = w.Write([]byte(`{"dashboard":{"uid":"x","panels":[{"id":1,"targets":[{"expr":"up"}]}]}}`))
 	}))
 	t.Cleanup(srv.Close)
 

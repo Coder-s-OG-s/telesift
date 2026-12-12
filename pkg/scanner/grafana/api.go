@@ -268,7 +268,7 @@ func (s *Scanner) get(ctx context.Context, endpoint, token string) ([]byte, erro
 		}
 		if resp.StatusCode == http.StatusTooManyRequests && attempt == 0 {
 			wait := retryAfter(resp.Header.Get("Retry-After"))
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			timer := time.NewTimer(wait)
 			select {
 			case <-ctx.Done():
@@ -279,7 +279,7 @@ func (s *Scanner) get(ctx context.Context, endpoint, token string) ([]byte, erro
 			continue
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if err != nil {
 			return nil, err
 		}
