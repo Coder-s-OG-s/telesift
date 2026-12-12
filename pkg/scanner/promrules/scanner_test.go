@@ -18,7 +18,7 @@ import (
 var _ scanner.Scanner = (*Scanner)(nil)
 
 func TestScanCorpus(t *testing.T) {
-	path := corpusPath(t, "http.yaml")
+	path := corpusPath(t)
 	consumers, err := New(path).Scan(context.Background())
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
@@ -481,7 +481,7 @@ groups:
 func TestScanCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	consumers, err := New(corpusPath(t, "http.yaml")).Scan(ctx)
+	consumers, err := New(corpusPath(t)).Scan(ctx)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
 	}
@@ -549,13 +549,14 @@ func TestMatchDoubleStar(t *testing.T) {
 	}
 }
 
-func corpusPath(t *testing.T, name string) string {
+// corpusPath is the rule file in the shared test corpus.
+func corpusPath(t *testing.T) string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("runtime.Caller failed")
 	}
-	return filepath.Join(filepath.Dir(file), "..", "..", "..", "testdata", "corpus", "promrules", name)
+	return filepath.Join(filepath.Dir(file), "..", "..", "..", "testdata", "corpus", "promrules", "http.yaml")
 }
 
 func writeRule(t *testing.T, path, alert string) {
