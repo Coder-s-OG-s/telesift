@@ -1,0 +1,22 @@
+groups:
+  - name: http
+    rules:
+      - alert: HighErrorRate
+        expr: sum by (code) (rate(http_requests_total{job="api"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: high error rate on {{ $labels.instance }}
+      - alert: RawRequests
+        expr: http_requests_total{job="api"}
+        annotations:
+          description: '{{ index $labels "foo-bar" }}'
+      - alert: NamePattern
+        expr: '{__name__=~"http_.*"}'
+        annotations:
+          summary: "{{ $labels }}"
+      - alert: WithoutPod
+        expr: sum without (pod) (http_requests_total)
+      - record: job:http_requests:rate5m
+        expr: sum by (job) (rate(http_requests_total[5m]))
