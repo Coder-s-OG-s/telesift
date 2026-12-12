@@ -1,0 +1,14 @@
+{
+  "refs": [
+    {
+      "name": "node_cpu_seconds_total",
+      "labels": ["cpu", "job", "mode"],
+      "allLabels": true
+    },
+    {
+      "name": "node_network_receive_bytes_total",
+      "labels": ["device", "job"],
+      "allLabels": true
+    }
+  ]
+}

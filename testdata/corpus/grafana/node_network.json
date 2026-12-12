@@ -1,0 +1,17 @@
+{
+  "uid": "node-network",
+  "title": "Node network",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prom"},
+      "targets": [
+        {
+          "expr": "sum without (device) (rate(node_network_receive_bytes_total{job=\"node\", device!~\"lo|veth.+\"}[5m]))",
+          "legendFormat": "{{device}}"
+        }
+      ]
+    }
+  ]
+}

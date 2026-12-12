@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Coder-s-OG-s/telesift/internal/config"
 	"github.com/Coder-s-OG-s/telesift/internal/version"
 )
 
@@ -27,9 +28,27 @@ telesift is pre-alpha. Most commands are not implemented yet.`,
 		SilenceErrors: true,
 	}
 
+	var path string
+	var over config.Overrides
+	flags := root.PersistentFlags()
+	flags.StringVar(&path, "config", "", "config file (default ./telesift.yaml when it exists)")
+	flags.StringVar(&over.PrometheusURL, "prometheus-url", "", "Prometheus base URL (overrides the config file)")
+	flags.StringVar(&over.BearerTokenFile, "bearer-token-file", "", "file containing the Prometheus bearer token")
+	flags.StringVar(&over.BearerTokenEnv, "bearer-token-env", "", "environment variable holding the Prometheus bearer token")
+	flags.StringArrayVar(&over.RuleFiles, "rules", nil, "Prometheus rule file or glob (repeatable, overrides the config file)")
+	flags.StringVar(&over.GrafanaURL, "grafana-url", "", "Grafana base URL (overrides the config file)")
+	flags.StringArrayVar(&over.GrafanaDashboards, "dashboard", nil, "Grafana dashboard file or glob (repeatable, overrides the config file)")
+	flags.StringVar(&over.GrafanaTokenFile, "grafana-token-file", "", "file containing the Grafana service account token")
+	flags.StringVar(&over.GrafanaTokenEnv, "grafana-token-env", "", "environment variable holding the Grafana token")
+	flags.StringVar(&over.QueryLogFile, "query-log", "", "Prometheus query log file (overrides the config file)")
+	flags.StringVar(&over.QueryLogSince, "query-log-since", "", "how far back to read the query log, as a Go duration")
+	flags.StringArrayVar(&over.Sloth, "sloth", nil, "Sloth spec file or glob (repeatable, overrides the config file)")
+	flags.StringArrayVar(&over.OpenSLO, "openslo", nil, "OpenSLO spec file or glob (repeatable, overrides the config file)")
+	flags.StringArrayVar(&over.Protect, "protect", nil, "metric protect pattern (repeatable, overrides the config file)")
+
 	root.AddCommand(
 		newVersionCommand(),
-		newScanCommand(),
+		newScanCommand(&path, &over),
 		newRecommendCommand(),
 		newExplainCommand(),
 	)
@@ -48,12 +67,15 @@ func newVersionCommand() *cobra.Command {
 	}
 }
 
-func newScanCommand() *cobra.Command {
+func newScanCommand(path *string, over *config.Overrides) *cobra.Command {
 	return &cobra.Command{
 		Use:   "scan",
 		Short: "Build the usage graph and report unused telemetry (planned)",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
+			if _, err := config.Load(*path, *over); err != nil {
+				return err
+			}
 			return errNotImplemented
 		},
 	}

@@ -1,0 +1,13 @@
+# Copyright 2013-2015 The Prometheus Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Rendered excerpt of node-exporter.rules. nodeExporterSelector is job="node",
+# rateInterval is 5m, and netDeviceSelector is device!~"lo|veth.+".
+# https://github.com/prometheus/node_exporter/blob/master/docs/node-mixin/rules/rules.libsonnet
+groups:
+  - name: node-exporter.rules
+    rules:
+      - record: instance:node_num_cpu:sum
+        expr: count without (cpu, mode) (node_cpu_seconds_total{job="node",mode="idle"})
+      - record: instance:node_network_receive_bytes_excluding_lo:rate5m
+        expr: sum without (device) (rate(node_network_receive_bytes_total{job="node", device!~"lo|veth.+"}[5m]))
