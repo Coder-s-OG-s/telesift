@@ -23,11 +23,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/prometheus/common/model"
 	"github.com/prometheus/prometheus/model/rulefmt"
 
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
@@ -108,7 +110,9 @@ func sorted(consumers []graph.Consumer) []graph.Consumer {
 }
 
 func scanFile(path string, seen map[string]int) ([]graph.Consumer, *FileError) {
-	groups, errs := rulefmt.ParseFile(path)
+	// UTF-8 validation accepts every metric and label name Prometheus 3 can
+	// store. Logs from the parser are discarded: errors come back in errs.
+	groups, errs := rulefmt.ParseFile(path, false, model.UTF8Validation, promql.NewParser(), slog.New(slog.DiscardHandler))
 	if groups == nil {
 		err := errors.New("could not parse rule file")
 		if len(errs) > 0 {
@@ -133,18 +137,18 @@ func scanFile(path string, seen map[string]int) ([]graph.Consumer, *FileError) {
 	return consumers, &FileError{Path: path, Err: errors.Join(errs...)}
 }
 
-func ruleConsumer(path, group string, index int, rule rulefmt.RuleNode, seen map[string]int) graph.Consumer {
+func ruleConsumer(path, group string, index int, rule rulefmt.Rule, seen map[string]int) graph.Consumer {
 	kind := graph.KindAlertRule
-	name := rule.Alert.Value
-	if rule.Alert.Value == "" && rule.Record.Value != "" {
+	name := rule.Alert
+	if rule.Alert == "" && rule.Record != "" {
 		kind = graph.KindRecordingRule
-		name = rule.Record.Value
+		name = rule.Record
 	}
 	if name == "" {
 		name = fmt.Sprintf("rule-%d", index+1)
 	}
 
-	refs, err := promql.Refs(rule.Expr.Value)
+	refs, err := promql.Refs(rule.Expr)
 	if err != nil {
 		refs = []graph.Ref{everyMetric()}
 	}
@@ -213,7 +217,7 @@ func applyTemplate(refs []graph.Ref, labels []string, all bool) []graph.Ref {
 	return out
 }
 
-func templateTexts(rule rulefmt.RuleNode) []string {
+func templateTexts(rule rulefmt.Rule) []string {
 	texts := make([]string, 0, len(rule.Labels)+len(rule.Annotations))
 	for _, v := range rule.Labels {
 		texts = append(texts, v)

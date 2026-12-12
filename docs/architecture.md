@@ -85,7 +85,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `internal/config` | An invalid config entry is an error, including a token pasted inline. The field path is part of the error. |
 | `otelpolicy` emitter | Recommendations the format can't express safely are skipped and counted, not approximated. |
 | `promrelabel` emitter | Only `drop_metric` is written. `drop_label` is skipped: a scrape-time label drop makes series collide, and a recording rule would need the metric type. |
-| `promrules` scanner | A file or expression that cannot be parsed counts as every metric and every label. Template label names are added to every ref in the rule. |
+| `promrules` scanner | A file or expression that cannot be parsed counts as every metric and every label. Template label names are added to every ref in the rule. PromQL in `query`, `graphLink`, and `tableLink` counts as used, and a non-literal call counts as every metric. A directory symlink that cannot be read fails the scan closed. |
 
 ## Where to add things
 

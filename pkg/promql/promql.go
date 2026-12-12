@@ -27,7 +27,7 @@ import (
 // If the expression cannot be parsed, an error is returned so callers can treat
 // the consumer as depending on everything.
 func Refs(expr string) ([]graph.Ref, error) {
-	parsed, err := newParser().ParseExpr(expr)
+	parsed, err := NewParser().ParseExpr(expr)
 	if err != nil {
 		return nil, err
 	}
@@ -41,11 +41,13 @@ func Refs(expr string) ([]graph.Ref, error) {
 	return builder.build(), nil
 }
 
-// newParser accepts every feature a Prometheus server can be configured to
-// allow, such as limitk and info(). telesift only reads expressions, so a
-// query that only parses with a feature flag should still be understood
-// rather than fall back to "uses everything".
-func newParser() parser.Parser {
+// NewParser returns the PromQL parser telesift uses everywhere. It accepts
+// every feature a Prometheus server can be configured to allow, such as
+// limitk and info(). telesift only reads expressions, so a query that only
+// parses with a feature flag should still be understood rather than fall
+// back to "uses everything". Scanners that parse PromQL through another
+// library, such as rulefmt, pass this parser in.
+func NewParser() parser.Parser {
 	return parser.NewParser(parser.Options{
 		EnableExperimentalFunctions:  true,
 		ExperimentalDurationExpr:     true,
