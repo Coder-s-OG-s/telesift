@@ -43,6 +43,7 @@ flowchart LR
 5. **Output:** `internal/report` prints the scan report; emitters in `pkg/emit` write the recommendations as files an enforcer understands, such as OpenTelemetry Telemetry Policies.
 
 The commands in `internal/cli` wire these steps together. `telesift recommend --from graph.json` writes policies from a saved graph. `telesift scan` is still being built; see the [v0.0.1 roadmap](https://github.com/Coder-s-OG-s/telesift/issues/33).
+The commands in `internal/cli` wire these steps together. `telesift scan` loads the config and runs the inventory and scanners that are linked in. A configured source with no implementation is an error, and a failed source does not produce recommendations. `telesift recommend` is still being built; see the [v0.0.1 roadmap](https://github.com/Coder-s-OG-s/telesift/issues/33).
 
 ## Packages
 
@@ -51,6 +52,7 @@ The commands in `internal/cli` wire these steps together. `telesift recommend --
 | `cmd/telesift` | Program entry point; only calls `internal/cli` | `main` |
 | `internal/cli` | Command-line commands (cobra) | `NewRootCommand` |
 | `internal/config` | Loads telesift.yaml and merges flags | `Load`, `Config` |
+| `internal/scan` | Runs one inventory and the scanners, then writes the report | `Run`, `Input` |
 | `internal/report` | Builds and renders the scan report | `Build`, `Write`, `Report` |
 | `internal/version` | Build information set with `-ldflags` | `Version`, `String` |
 | `pkg/graph` | The usage graph and its JSON form | `Graph`, `Metric`, `Consumer`, `Ref`, `ReadJSON` |
@@ -94,6 +96,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `recommend.DefaultProtect` | `up`, `ALERTS`, `ALERTS_FOR_STATE` and `scrape_.*` are never recommended, even when unused. |
 | Protect list parsing | An invalid protect entry is an error, so telesift never runs without a protection the user asked for. |
 | `internal/config` | An invalid config entry is an error, including a token pasted inline. The field path is part of the error. |
+| `scan` | A failed inventory or consumer scanner stops the scan. No report and no graph file are written. A configured source that is not linked is an error, not an empty result. |
 | `otelpolicy` emitter | Recommendations the format can't express safely are skipped and counted, not approximated. |
 | `promrelabel` emitter | Only `drop_metric` is written. `drop_label` is skipped: a scrape-time label drop makes series collide, and a recording rule would need the metric type. |
 | `promrules` scanner | A file or expression that cannot be parsed counts as every metric and every label. Template label names are added to every ref in the rule. PromQL in `query`, `graphLink`, and `tableLink` counts as used, and a non-literal call counts as every metric. A directory symlink that cannot be read fails the scan closed. A failed GET /api/v1/rules counts as every metric. The token is not written into the error. |
