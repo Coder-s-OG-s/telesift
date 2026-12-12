@@ -17,7 +17,7 @@ import (
 )
 
 func TestAPIMatchesFileScan(t *testing.T) {
-	path := corpusPath(t, "http.yaml")
+	path := corpusPath(t)
 	fileConsumers, err := New(path).Scan(context.Background())
 	if err != nil {
 		t.Fatalf("file scan: %v", err)
@@ -32,7 +32,7 @@ func TestAPIMatchesFileScan(t *testing.T) {
 		}
 		gotAuth = r.Header.Get("Authorization")
 		w.Header().Set("Content-Type", "application/json")
-		w.Write(body)
+		_, _ = w.Write(body)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -49,7 +49,7 @@ func TestAPIMatchesFileScan(t *testing.T) {
 }
 
 func TestAPIRetries429Once(t *testing.T) {
-	path := corpusPath(t, "http.yaml")
+	path := corpusPath(t)
 	hits := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++
@@ -58,7 +58,7 @@ func TestAPIRetries429Once(t *testing.T) {
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
-		w.Write(rulesBody(t, path))
+		_, _ = w.Write(rulesBody(t, path))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -86,7 +86,7 @@ func TestAPIFailureCountsAsEveryMetric(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(`{"status":"error","error":"bad token super-secret-token"}`))
+		_, _ = w.Write([]byte(`{"status":"error","error":"bad token super-secret-token"}`))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -115,7 +115,7 @@ func TestAPITokenFileAndBasicAuth(t *testing.T) {
 	var auth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization")
-		w.Write([]byte(`{"status":"success","data":{"groups":[]}}`))
+		_, _ = w.Write([]byte(`{"status":"success","data":{"groups":[]}}`))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -159,7 +159,7 @@ func TestAPITokenEnv(t *testing.T) {
 	var auth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization")
-		w.Write([]byte(`{"status":"success","data":{"groups":[]}}`))
+		_, _ = w.Write([]byte(`{"status":"success","data":{"groups":[]}}`))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -232,7 +232,7 @@ func TestAPIBadStatusAndBody(t *testing.T) {
 	}
 	for _, body := range bodies {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Write([]byte(body))
+			_, _ = w.Write([]byte(body))
 		}))
 		consumers, err := New().WithAPI(srv.URL, WithHTTPClient(srv.Client())).Scan(context.Background())
 		srv.Close()

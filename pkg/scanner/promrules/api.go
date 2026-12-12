@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/prometheus/prometheus/model/rulefmt"
-	"gopkg.in/yaml.v3"
 
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 )
@@ -143,24 +142,25 @@ func (s *Scanner) scanAPI(ctx context.Context, seen map[string]int) ([]graph.Con
 			file = endpoint
 		}
 		for ri, rule := range group.Rules {
-			consumers = append(consumers, ruleConsumer(file, groupName, ri, apiRuleNode(rule), seen))
+			consumers = append(consumers, ruleConsumer(file, groupName, ri, apiRule2Rule(rule), seen))
 		}
 	}
 	return consumers, nil
 }
 
-func apiRuleNode(rule apiRule) rulefmt.RuleNode {
-	node := rulefmt.RuleNode{
-		Expr:        yaml.Node{Kind: yaml.ScalarNode, Value: rule.Query},
+// apiRule2Rule turns a rule from /api/v1/rules into the same rulefmt.Rule
+// a rule file produces, so both paths share ruleConsumer.
+func apiRule2Rule(rule apiRule) rulefmt.Rule {
+	node := rulefmt.Rule{
+		Expr:        rule.Query,
 		Labels:      rule.Labels,
 		Annotations: rule.Annotations,
 	}
-	name := yaml.Node{Kind: yaml.ScalarNode, Value: rule.Name}
 	if rule.Type == "recording" {
-		node.Record = name
+		node.Record = rule.Name
 		return node
 	}
-	node.Alert = name
+	node.Alert = rule.Name
 	return node
 }
 
@@ -217,7 +217,7 @@ func (s *Scanner) fetchRules(ctx context.Context, endpoint, token string) ([]byt
 		}
 		if resp.StatusCode == http.StatusTooManyRequests && attempt == 0 {
 			wait := retryAfter(resp.Header.Get("Retry-After"))
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			timer := time.NewTimer(wait)
 			select {
 			case <-ctx.Done():
@@ -228,7 +228,7 @@ func (s *Scanner) fetchRules(ctx context.Context, endpoint, token string) ([]byt
 			continue
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if err != nil {
 			return nil, err
 		}
