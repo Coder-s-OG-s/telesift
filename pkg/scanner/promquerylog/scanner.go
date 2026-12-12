@@ -181,7 +181,7 @@ func scanFile(ctx context.Context, path string, cutoff time.Time, seenQuery map[
 	if err != nil {
 		return []graph.Consumer{unmatched(path, seenID)}, 0, &FileError{Path: path, Err: err}
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only: a close error can't lose data
 
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), maxLineSize)
