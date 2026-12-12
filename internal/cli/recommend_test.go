@@ -135,8 +135,10 @@ func TestRecommendWritesDirectory(t *testing.T) {
 	}
 }
 
-func TestRecommendExtraProtect(t *testing.T) {
-	stdout, stderr, err := runSplit(t, "recommend", "--from", recommendGraph(t), "--format", "promrelabel", "--protect", "unused_metric")
+// --protect replaces the built-in list, the same way it does for scan, so
+// "up" has to be listed again to stay protected.
+func TestRecommendProtectReplacesDefaults(t *testing.T) {
+	stdout, stderr, err := runSplit(t, "recommend", "--from", recommendGraph(t), "--format", "promrelabel", "--protect", "unused_metric", "--protect", "up")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,6 +147,28 @@ func TestRecommendExtraProtect(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "Wrote 0 recommendation(s), skipped 1") {
 		t.Errorf("stderr = %q", stderr)
+	}
+
+	stdout, _, err = runSplit(t, "recommend", "--from", recommendGraph(t), "--format", "promrelabel", "--protect", "unused_metric")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout, `regex: "up"`) {
+		t.Errorf("up is not in this protect list and should be dropped:\n%s", stdout)
+	}
+}
+
+func TestRecommendProtectFromConfig(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "telesift.yaml")
+	if err := os.WriteFile(cfg, []byte("recommend:\n  protect:\n    - unused_metric\n    - up\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _, err := runSplit(t, "recommend", "--config", cfg, "--from", recommendGraph(t), "--format", "promrelabel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stdout, "action: drop") {
+		t.Errorf("recommend.protect from telesift.yaml was ignored:\n%s", stdout)
 	}
 }
 

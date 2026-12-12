@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Coder-s-OG-s/telesift/internal/config"
 	"github.com/Coder-s-OG-s/telesift/pkg/emit"
 	"github.com/Coder-s-OG-s/telesift/pkg/emit/otelpolicy"
 	"github.com/Coder-s-OG-s/telesift/pkg/emit/promrelabel"
@@ -24,9 +25,8 @@ type directoryEmitter interface {
 	WriteDir(dir string, recs []recommend.Recommendation) (paths []string, skipped int, err error)
 }
 
-func newRecommendCommand() *cobra.Command {
+func newRecommendCommand(path *string, over *config.Overrides) *cobra.Command {
 	var from, format, output string
-	var protect []string
 	cmd := &cobra.Command{
 		Use:   "recommend",
 		Short: "Write policy files for the safe cuts in a saved usage graph",
@@ -34,8 +34,11 @@ func newRecommendCommand() *cobra.Command {
 enforcer understands. telesift does not apply the files.
 
 The graph comes from --from. Running a scan from this command is still
-planned. Extra --protect patterns are added to the built-in list (up, ALERTS,
-ALERTS_FOR_STATE, scrape_.*). They do not replace it.
+planned.
+
+Protected metrics work the same way as in scan: recommend.protect in
+telesift.yaml, or --protect, replaces the built-in list (up, ALERTS,
+ALERTS_FOR_STATE, scrape_.*). List those again to keep them.
 
 --format otelpolicy writes OpenTelemetry Telemetry Policies, one JSON file
 per policy when --output is a directory. --format promrelabel writes
@@ -47,16 +50,19 @@ written and skipped recommendations is printed to stderr, so stdout stays a
 clean policy file.`,
 		Example: `  telesift recommend --from graph.json
   telesift recommend --from graph.json --format promrelabel --output ./policies
-  telesift recommend --from graph.json --protect job:.*`,
+  telesift recommend --from graph.json --protect up --protect 'job:.*'`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runRecommend(cmd, from, format, output, protect)
+			cfg, err := config.Load(*path, *over)
+			if err != nil {
+				return err
+			}
+			return runRecommend(cmd, from, format, output, cfg.Recommend.Protect)
 		},
 	}
 	cmd.Flags().StringVar(&from, "from", "", "path of a usage graph saved as JSON")
 	cmd.Flags().StringVar(&format, "format", formatOTelPolicy, "output format: otelpolicy or promrelabel")
 	cmd.Flags().StringVarP(&output, "output", "o", "-", "directory to write, or - for stdout")
-	cmd.Flags().StringArrayVar(&protect, "protect", nil, "extra metric-name pattern to keep (RE2, matched whole); repeat the flag to add more")
 	return cmd
 }
 
@@ -69,8 +75,11 @@ func runRecommend(cmd *cobra.Command, from, format, output string, protect []str
 		return err
 	}
 
+	// Same rule as scan: a configured protect list replaces the defaults.
 	opts := recommend.DefaultOptions()
-	opts.Protect = append(opts.Protect, protect...)
+	if len(protect) > 0 {
+		opts.Protect = append([]string(nil), protect...)
+	}
 	recs, err := recommend.WithOptions(g, opts)
 	if err != nil {
 		return err

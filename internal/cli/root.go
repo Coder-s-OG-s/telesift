@@ -49,7 +49,7 @@ telesift is pre-alpha. Most commands are not implemented yet.`,
 	root.AddCommand(
 		newVersionCommand(),
 		newScanCommand(&path, &over),
-		newRecommendCommand(),
+		newRecommendCommand(&path, &over),
 		newExplainCommand(),
 	)
 	return root
