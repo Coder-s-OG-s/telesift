@@ -8,7 +8,7 @@ LDFLAGS := -s -w \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
 
-.PHONY: all build test cover fmt vet lint tidy check clean
+.PHONY: all build test cover fmt vet lint tidy check clean release-snapshot
 
 all: check build
 
@@ -45,9 +45,13 @@ tidy:
 check: vet lint test
 	@test -z "$$(gofmt -l .)" || (echo "Run 'make fmt'"; gofmt -l .; exit 1)
 
+## release-snapshot: build every release target into dist/ without publishing
+release-snapshot:
+	goreleaser release --snapshot --clean
+
 ## clean: remove build output
 clean:
-	rm -rf bin coverage.out
+	rm -rf bin dist coverage.out
 
 ## help: list targets
 help:
