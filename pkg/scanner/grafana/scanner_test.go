@@ -35,10 +35,12 @@ func TestScanCorpus(t *testing.T) {
 		t.Fatalf("job var: %+v", job)
 	}
 
+	// count depends on how many series there are, so it reads every label.
 	code := mustFind(t, consumers, "grafana:http/var/code")
 	wantCode := []graph.Ref{{
-		Signal: graph.SignalMetric,
-		Name:   "http_requests_total",
+		Signal:    graph.SignalMetric,
+		Name:      "http_requests_total",
+		AllLabels: true,
 	}}
 	if !reflect.DeepEqual(code.Refs, wantCode) {
 		t.Fatalf("code var: %#v", code.Refs)
