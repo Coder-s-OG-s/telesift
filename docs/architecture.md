@@ -19,7 +19,7 @@ flowchart LR
 
     INV["pkg/inventory<br/>what exists"]
     SCAN["pkg/scanner<br/>what is used"]
-    PROMQL["pkg/promql<br/>PromQL to refs (planned)"]
+    PROMQL["pkg/promql<br/>PromQL to refs"]
     GRAPH["pkg/graph<br/>usage graph"]
     REC["pkg/recommend<br/>safe cuts"]
     REPORT["internal/report<br/>text or JSON report"]
@@ -37,7 +37,7 @@ flowchart LR
 ```
 
 1. **Inventories** (`pkg/inventory`) ask a backend what exists and return `graph.Metric` values: name, series count, and distinct values per label.
-2. **Scanners** (`pkg/scanner`) read sources that use telemetry and return `graph.Consumer` values. Each consumer holds `graph.Ref`s: which metric it references and which labels it reads. Most sources hold PromQL, which the planned `pkg/promql` package will turn into refs.
+2. **Scanners** (`pkg/scanner`) read sources that use telemetry and return `graph.Consumer` values. Each consumer holds `graph.Ref`s: which metric it references and which labels it reads. Most sources hold PromQL, which `pkg/promql` turns into refs.
 3. **The graph** (`pkg/graph`) stores both and answers questions such as "who references this metric?" (`ConsumersOf`) and "which of its labels are read?" (`LabelsUsed`). It can be saved to and loaded from JSON.
 4. **The recommender** (`pkg/recommend`) walks the graph and proposes cuts: `drop_metric` for metrics nothing references, and `drop_label` for labels no consumer of a used metric reads.
 5. **Output:** `internal/report` prints the scan report; emitters in `pkg/emit` write the recommendations as files an enforcer understands, such as OpenTelemetry Telemetry Policies.
@@ -56,6 +56,7 @@ The commands in `internal/cli` wire these steps together. `telesift scan` and `t
 | `pkg/graph` | The usage graph and its JSON form | `Graph`, `Metric`, `Consumer`, `Ref`, `ReadJSON` |
 | `pkg/inventory` | Interface for producer inventories | `Inventory` |
 | `pkg/scanner` | Interface for consumer scanners | `Scanner` |
+| `pkg/promql` | Turns a PromQL expression into the metrics and labels it reads | `Refs` |
 | `pkg/recommend` | Turns a graph into safe cuts | `Recommend`, `WithOptions`, `Options`, `DefaultProtect`, `SeriesSaved` |
 | `pkg/emit` | Interface for output formats | `Emitter` |
 | `pkg/emit/otelpolicy` | Writes OTEP 4738 Telemetry Policies | `Emitter`, `Policies` |
@@ -74,6 +75,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `graph.Ref.NamePattern` | A scanner that can't resolve a metric name exactly records a pattern instead of guessing. |
 | `graph.Ref` matching | An invalid pattern matches **every** metric rather than none. |
 | `Graph.LabelsUsed` | A pattern reference or `AllLabels` means every label of the metric counts as read. |
+| `promql.Refs` | Only `sum` and `group` narrow the labels read to their `by (...)` list. Every other aggregation, including ones PromQL adds later, reads every label, because its result depends on how many series are in each group. A selector without an aggregation, a `without (...)`, a regex name and a join without `on (...)` read every label too. An expression that doesn't parse is an error, and the caller counts it as every metric. |
 | `recommend.WithOptions` | Only metrics with zero consumers get `drop_metric`; `drop_label` is skipped if any consumer may read all labels. |
 | `recommend.SeriesSaved` | The series saved by dropping a label is the metric's series count minus `count(count without (label) (metric))`. If that count is missing or cannot be subtracted, `SeriesSaved` stays 0 and the report says "not estimated". The number of distinct label values is not treated as a series count. |
 | `recommend.DefaultProtect` | `up`, `ALERTS`, `ALERTS_FOR_STATE` and `scrape_.*` are never recommended, even when unused. |

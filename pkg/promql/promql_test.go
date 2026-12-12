@@ -167,8 +167,79 @@ func TestRefs(t *testing.T) {
 					Signal:    graph.SignalMetric,
 					Name:      "build_info",
 					Labels:    []string{"job", "version"},
-					AllLabels: false,
+					AllLabels: true,
 				},
+			},
+		},
+		{
+			name: "plain count depends on every label",
+			expr: `count(kube_pod_info)`,
+			want: []graph.Ref{
+				{Signal: graph.SignalMetric, Name: "kube_pod_info", AllLabels: true},
+			},
+		},
+		{
+			name: "count by depends on every label",
+			expr: `count by (namespace) (kube_pod_info)`,
+			want: []graph.Ref{
+				{Signal: graph.SignalMetric, Name: "kube_pod_info", Labels: []string{"namespace"}, AllLabels: true},
+			},
+		},
+		{
+			name: "avg by depends on every label",
+			expr: `avg by (job) (node_load1)`,
+			want: []graph.Ref{
+				{Signal: graph.SignalMetric, Name: "node_load1", Labels: []string{"job"}, AllLabels: true},
+			},
+		},
+		{
+			name: "max by depends on every label",
+			expr: `max by (job) (node_load1)`,
+			want: []graph.Ref{
+				{Signal: graph.SignalMetric, Name: "node_load1", Labels: []string{"job"}, AllLabels: true},
+			},
+		},
+		{
+			name: "quantile by depends on every label",
+			expr: `quantile by (job) (0.9, node_load1)`,
+			want: []graph.Ref{
+				{Signal: graph.SignalMetric, Name: "node_load1", Labels: []string{"job"}, AllLabels: true},
+			},
+		},
+		{
+			name: "group by narrows like sum",
+			expr: `group by (job) (up)`,
+			want: []graph.Ref{
+				{Signal: graph.SignalMetric, Name: "up", Labels: []string{"job"}, AllLabels: false},
+			},
+		},
+		{
+			name: "limitk keeps every label",
+			expr: `limitk(2, http_requests_total)`,
+			want: []graph.Ref{
+				{Signal: graph.SignalMetric, Name: "http_requests_total", AllLabels: true},
+			},
+		},
+		{
+			name: "info without a selector reads target_info",
+			expr: `info(rate(http_requests_total[5m]))`,
+			want: []graph.Ref{
+				{Signal: graph.SignalMetric, Name: "http_requests_total", AllLabels: true},
+				{Signal: graph.SignalMetric, Name: "target_info", AllLabels: true},
+			},
+		},
+		{
+			name: "quoted UTF-8 metric name",
+			expr: `sum by (job) ({"k8s.pod.cpu.usage"})`,
+			want: []graph.Ref{
+				{Signal: graph.SignalMetric, Name: "k8s.pod.cpu.usage", Labels: []string{"job"}},
+			},
+		},
+		{
+			name: "sum over count keeps every label of the input",
+			expr: `sum by (job) (count by (job, instance) (up))`,
+			want: []graph.Ref{
+				{Signal: graph.SignalMetric, Name: "up", Labels: []string{"instance", "job"}, AllLabels: true},
 			},
 		},
 

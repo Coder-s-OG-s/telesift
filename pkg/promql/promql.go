@@ -8,6 +8,7 @@ package promql
 import (
 	"sort"
 
+	"github.com/prometheus/common/model"
 	"github.com/prometheus/prometheus/model/labels"
 	"github.com/prometheus/prometheus/promql/parser"
 
@@ -26,7 +27,7 @@ import (
 // If the expression cannot be parsed, an error is returned so callers can treat
 // the consumer as depending on everything.
 func Refs(expr string) ([]graph.Ref, error) {
-	parsed, err := parser.ParseExpr(expr)
+	parsed, err := newParser().ParseExpr(expr)
 	if err != nil {
 		return nil, err
 	}
@@ -38,6 +39,19 @@ func Refs(expr string) ([]graph.Ref, error) {
 	}
 
 	return builder.build(), nil
+}
+
+// newParser accepts every feature a Prometheus server can be configured to
+// allow, such as limitk and info(). telesift only reads expressions, so a
+// query that only parses with a feature flag should still be understood
+// rather than fall back to "uses everything".
+func newParser() parser.Parser {
+	return parser.NewParser(parser.Options{
+		EnableExperimentalFunctions:  true,
+		ExperimentalDurationExpr:     true,
+		EnableExtendedRangeSelectors: true,
+		EnableBinopFillModifiers:     true,
+	})
 }
 
 type metricRefKey struct {
@@ -119,6 +133,12 @@ func (v *astVisitor) Visit(node parser.Node, path []parser.Node) (parser.Visitor
 		return nil, nil
 	}
 
+	// info(v) with no selector joins labels from target_info, a metric the
+	// expression never names. It must still count as used.
+	if call, ok := node.(*parser.Call); ok && call.Func != nil && call.Func.Name == "info" && len(call.Args) == 1 {
+		v.builder.add("target_info", "", nil, true)
+	}
+
 	vs, ok := node.(*parser.VectorSelector)
 	if !ok {
 		return v, nil
@@ -132,7 +152,7 @@ func (v *astVisitor) Visit(node parser.Node, path []parser.Node) (parser.Visitor
 
 	// 1. Extract metric name or pattern, and selector matchers.
 	for _, m := range vs.LabelMatchers {
-		if m.Name == labels.MetricName {
+		if m.Name == model.MetricNameLabel {
 			switch m.Type {
 			case labels.MatchEqual:
 				metricName = m.Value
@@ -164,6 +184,9 @@ func (v *astVisitor) Visit(node parser.Node, path []parser.Node) (parser.Visitor
 	}
 
 	// 2. Walk ancestor path to collect labels and check aggregation status.
+	// path runs from the root down to the selector's parent, so the last
+	// aggregation seen is the one closest to the selector. That one decides:
+	// in sum by (job) (count by (job, instance) (x)), x is read by count.
 	isAggregated := false
 	joinRequiresAllLabels := false
 	for _, ancestor := range path {
@@ -175,12 +198,14 @@ func (v *astVisitor) Visit(node parser.Node, path []parser.Node) (parser.Visitor
 					readLabels = append(readLabels, val)
 				}
 			}
-			// topk and bottomk preserve all original series and labels.
-			// without (...) drops specific labels but preserves all others.
-			// Any other aggregation (e.g. by (...) or plain sum) drops unlisted labels.
-			if !n.Without && n.Op != parser.TOPK && n.Op != parser.BOTTOMK {
-				isAggregated = true
-			}
+			// Only sum and group give the same result when other labels are
+			// aggregated away first, so only they narrow the labels read to
+			// their by (...) list. count, avg, min, max, stddev, stdvar,
+			// quantile and count_values depend on how many series are in each
+			// group; topk, bottomk and limitk keep every label; without (...)
+			// keeps all other labels. Anything not listed here, including
+			// aggregations added to PromQL later, reads every label.
+			isAggregated = !n.Without && (n.Op == parser.SUM || n.Op == parser.GROUP)
 
 		case *parser.BinaryExpr:
 			if n.VectorMatching != nil {
