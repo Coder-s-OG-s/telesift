@@ -35,8 +35,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 	"gopkg.in/yaml.v3"
+
+	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 )
 
 // FileError is a dashboard file that could not be read or parsed.
