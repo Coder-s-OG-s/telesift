@@ -1,6 +1,6 @@
 # Architecture
 
-This page is a map of the telesift code: what each package does, how a scan flows through them, and where the code keeps telesift from recommending a cut that would break something.
+This page is a map of the telesift code: what each package does, how a scan flows through them, and where the code keeps telesift from recommending a cut that would break something. To use telesift rather than change it, see [Getting started](getting-started.md).
 
 If you want to add a scanner, inventory or emitter, read [How a scan flows](#how-a-scan-flows) and [Where to add things](#where-to-add-things), then the [scanner guide in CONTRIBUTING.md](../CONTRIBUTING.md#writing-a-scanner).
 
