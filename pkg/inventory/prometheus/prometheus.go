@@ -16,6 +16,14 @@
 //     followed by GET /api/v1/query?query=count(count by (<label>) (<metric>))
 //     for each label.
 //
+// /api/v1/series and /api/v1/labels are limited to the last hour
+// (WithLookback), so Prometheus doesn't read its whole retention and old
+// label values don't inflate the counts.
+//
+// Every PromQL query starts with the comment line QueryMarker. Prometheus
+// logs these queries like any other, and the query log scanner skips the
+// marker so telesift's own queries don't count as someone using a metric.
+//
 // Query cost on large servers:
 // A server with N metrics makes approximately 1 (metric discovery) + 1 (tsdb/count)
 // + N (series/label inspection) HTTP requests. On instances with thousands of
@@ -48,6 +56,12 @@ const (
 	DefaultTimeout         = 30 * time.Second
 	DefaultConcurrency     = 5
 	DefaultSeriesThreshold = 500
+	DefaultLookback        = time.Hour
+
+	// QueryMarker starts every PromQL query this inventory sends. It is a
+	// PromQL comment, so Prometheus ignores it, but it shows up in the query
+	// log, where the query log scanner uses it to skip these queries.
+	QueryMarker = "# telesift:inventory\n"
 )
 
 var _ inventory.Inventory = (*Inventory)(nil)
@@ -109,6 +123,16 @@ func WithSeriesThreshold(threshold int) Option {
 	}
 }
 
+// WithLookback sets how far back /api/v1/series and /api/v1/labels look
+// when collecting labels. The default is one hour.
+func WithLookback(d time.Duration) Option {
+	return func(inv *Inventory) {
+		if d > 0 {
+			inv.lookback = d
+		}
+	}
+}
+
 // WithHTTPClient allows passing a custom *http.Client.
 func WithHTTPClient(client *http.Client) Option {
 	return func(inv *Inventory) {
@@ -137,6 +161,7 @@ type Inventory struct {
 	timeout         time.Duration
 	concurrency     int
 	seriesThreshold int
+	lookback        time.Duration
 }
 
 // New creates a new Prometheus inventory client.
@@ -156,6 +181,7 @@ func New(baseURL string, opts ...Option) (*Inventory, error) {
 		timeout:         DefaultTimeout,
 		concurrency:     DefaultConcurrency,
 		seriesThreshold: DefaultSeriesThreshold,
+		lookback:        DefaultLookback,
 	}
 
 	for _, opt := range opts {
@@ -212,16 +238,10 @@ func (inv *Inventory) Collect(ctx context.Context) ([]graph.Metric, error) {
 	)
 
 	for i, name := range metricNames {
-		select {
-		case <-childCtx.Done():
-			errMu.Lock()
-			err := firstErr
-			errMu.Unlock()
-			if err != nil {
-				return nil, err
-			}
-			return nil, childCtx.Err()
-		default:
+		// Stop starting work once something failed or ctx ended, but fall
+		// through to wg.Wait so no worker outlives Collect.
+		if childCtx.Err() != nil {
+			break
 		}
 
 		errMu.Lock()
@@ -258,6 +278,9 @@ func (inv *Inventory) Collect(ctx context.Context) ([]graph.Metric, error) {
 
 	if firstErr != nil {
 		return nil, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 
 	// Sort metrics deterministically by name.
@@ -407,6 +430,7 @@ func (inv *Inventory) collectViaSeriesEndpoint(ctx context.Context, metricName s
 	var resp apiResponse[[]map[string]string]
 	q := url.Values{}
 	q.Set("match[]", fmt.Sprintf("{__name__=%q}", metricName))
+	q.Set("start", inv.lookbackStart())
 
 	if err := inv.get(ctx, "/api/v1/series", q, &resp); err != nil {
 		return graph.Metric{}, err
@@ -452,6 +476,7 @@ func (inv *Inventory) collectViaLabelQueries(ctx context.Context, metricName str
 	var labelsResp apiResponse[[]string]
 	q := url.Values{}
 	q.Set("match[]", fmt.Sprintf("{__name__=%q}", metricName))
+	q.Set("start", inv.lookbackStart())
 	if err := inv.get(ctx, "/api/v1/labels", q, &labelsResp); err != nil {
 		return graph.Metric{}, err
 	}
@@ -522,8 +547,16 @@ type apiResponse[T any] struct {
 	Error     string `json:"error,omitempty"`
 }
 
+// lookbackStart is the start parameter for /api/v1/series and /api/v1/labels.
+func (inv *Inventory) lookbackStart() string {
+	return strconv.FormatInt(time.Now().Add(-inv.lookback).Unix(), 10)
+}
+
 func (inv *Inventory) get(ctx context.Context, path string, query url.Values, target any) error {
 	fullURL := inv.baseURL + path
+	if q := query.Get("query"); q != "" {
+		query.Set("query", QueryMarker+q)
+	}
 	if len(query) > 0 {
 		fullURL += "?" + query.Encode()
 	}

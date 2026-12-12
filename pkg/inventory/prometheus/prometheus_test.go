@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -435,5 +437,104 @@ func TestCollect_RecordingRuleWithColons(t *testing.T) {
 	}
 	if metrics[0].Labels["job"] != 10 {
 		t.Errorf("metric Labels[job] = %d, want 10", metrics[0].Labels["job"])
+	}
+}
+
+func TestCollect_MarksQueriesAndLimitsLookback(t *testing.T) {
+	var (
+		mu      sync.Mutex
+		queries []string
+		starts  = map[string]string{}
+	)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.URL.Path {
+		case "/api/v1/label/__name__/values":
+			_ = json.NewEncoder(w).Encode(apiResponse[[]string]{Status: "success", Data: []string{"big", "small"}})
+		case "/api/v1/status/tsdb":
+			w.WriteHeader(http.StatusNotFound)
+		case "/api/v1/query":
+			q := r.URL.Query().Get("query")
+			queries = append(queries, q)
+			var result queryResultData
+			if strings.Contains(q, "count by (__name__)") {
+				result.Result = append(result.Result,
+					struct {
+						Metric map[string]string `json:"metric"`
+						Value  [2]any            `json:"value"`
+					}{Metric: map[string]string{"__name__": "big"}, Value: [2]any{0, "1000"}},
+					struct {
+						Metric map[string]string `json:"metric"`
+						Value  [2]any            `json:"value"`
+					}{Metric: map[string]string{"__name__": "small"}, Value: [2]any{0, "2"}},
+				)
+			} else {
+				result.Result = append(result.Result, struct {
+					Metric map[string]string `json:"metric"`
+					Value  [2]any            `json:"value"`
+				}{Metric: map[string]string{}, Value: [2]any{0, "3"}})
+			}
+			_ = json.NewEncoder(w).Encode(apiResponse[queryResultData]{Status: "success", Data: result})
+		case "/api/v1/labels":
+			starts["labels"] = r.URL.Query().Get("start")
+			_ = json.NewEncoder(w).Encode(apiResponse[[]string]{Status: "success", Data: []string{"__name__", "pod"}})
+		case "/api/v1/series":
+			starts["series"] = r.URL.Query().Get("start")
+			_ = json.NewEncoder(w).Encode(apiResponse[[]map[string]string]{
+				Status: "success",
+				Data:   []map[string]string{{"__name__": "small", "pod": "a"}, {"__name__": "small", "pod": "b"}},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer ts.Close()
+
+	inv, err := New(ts.URL, WithLookback(2*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := time.Now()
+	if _, err := inv.Collect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(queries) == 0 {
+		t.Fatal("no PromQL queries were sent")
+	}
+	for _, q := range queries {
+		if !strings.HasPrefix(q, QueryMarker) {
+			t.Errorf("query is missing the inventory marker: %q", q)
+		}
+	}
+	for _, endpoint := range []string{"labels", "series"} {
+		got, err := strconv.ParseInt(starts[endpoint], 10, 64)
+		if err != nil {
+			t.Fatalf("/api/v1/%s start = %q, want a unix time", endpoint, starts[endpoint])
+		}
+		want := before.Add(-2 * time.Hour).Unix()
+		if got < want-5 || got > want+5 {
+			t.Errorf("/api/v1/%s start = %d, want about %d (two hours ago)", endpoint, got, want)
+		}
+	}
+}
+
+func TestCollect_CanceledContextWaitsAndFails(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(apiResponse[[]string]{Status: "success", Data: []string{"a"}})
+	}))
+	defer ts.Close()
+
+	inv, err := New(ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := inv.Collect(ctx); err == nil {
+		t.Fatal("Collect with a canceled context: want error")
 	}
 }
