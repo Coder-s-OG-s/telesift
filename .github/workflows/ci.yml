@@ -67,6 +67,26 @@ jobs:
           go mod tidy
           git diff --exit-code -- go.mod go.sum
 
+  vulncheck:
+    name: Vulnerability check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # Pinned, like every other tool in CI. Bump it on purpose.
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+      # Fails on vulnerabilities reachable from telesift's code. The ones in
+      # packages and modules it imports but never calls are listed in the job
+      # summary without failing.
+      - name: Run govulncheck
+        run: bash hack/govulncheck.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
