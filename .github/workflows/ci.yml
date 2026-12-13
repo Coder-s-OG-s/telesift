@@ -85,7 +85,10 @@ jobs:
       # Fails on vulnerabilities reachable from telesift's code. The ones in
       # packages and modules it imports but never calls are listed in the job
       # summary without failing.
+      # shell: bash turns on pipefail, so the script's exit code isn't lost
+      # in the pipe to tee.
       - name: Run govulncheck
+        shell: bash
         run: bash hack/govulncheck.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
   lint:
