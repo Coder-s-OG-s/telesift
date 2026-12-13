@@ -263,15 +263,6 @@ func TestScanEmpty(t *testing.T) {
 	}
 }
 
-func TestMatchDoubleStar(t *testing.T) {
-	if !matchDoubleStar("a/**/b.yaml", "a/x/b.yaml") {
-		t.Fatal("nested match")
-	}
-	if matchDoubleStar("a/*.yaml", "a/x/b.yaml") {
-		t.Fatal("single star crossed a directory")
-	}
-}
-
 type errAfter struct {
 	context.Context
 	allow int

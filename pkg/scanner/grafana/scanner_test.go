@@ -494,24 +494,6 @@ func TestScanEmpty(t *testing.T) {
 	}
 }
 
-func TestMatchDoubleStar(t *testing.T) {
-	if !matchDoubleStar("a/**/b.json", "a/x/y/b.json") {
-		t.Fatal("nested match")
-	}
-	if matchDoubleStar("a/*.json", "a/x/b.json") {
-		t.Fatal("single star crossed a directory")
-	}
-	if !matchDoubleStar("a/**", "a/b.json") {
-		t.Fatal("** did not match a nested file")
-	}
-	if matchDoubleStar("a/**", "b/a.json") {
-		t.Fatal("** matched the wrong directory")
-	}
-	if !matchDoubleStar("**", "a/b") {
-		t.Fatal("bare **")
-	}
-}
-
 type errAfter struct {
 	context.Context
 	allow int

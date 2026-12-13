@@ -35,7 +35,11 @@ import (
 
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 	"github.com/Coder-s-OG-s/telesift/pkg/promql"
+	"github.com/Coder-s-OG-s/telesift/pkg/scanner/files"
 )
+
+// logFiles are the files this scanner reads from a directory.
+var logFiles = files.Kind{Exts: []string{".log", ".jsonl"}, Empty: "no query logs"}
 
 const (
 	defaultWindow = 30 * 24 * time.Hour
@@ -137,13 +141,13 @@ func (s *Scanner) Scan(ctx context.Context) ([]graph.Consumer, error) {
 		if err := ctx.Err(); err != nil {
 			return sorted(consumers), errors.Join(append(failures, err)...)
 		}
-		files, err := expand(pattern)
+		matched, err := files.Expand(pattern, logFiles)
 		if err != nil {
 			failures = append(failures, &FileError{Path: pattern, Err: err})
 			consumers = append(consumers, unmatched(pattern, seenID))
 			continue
 		}
-		for _, file := range files {
+		for _, file := range matched {
 			if err := ctx.Err(); err != nil {
 				return sorted(consumers), errors.Join(append(failures, err)...)
 			}
