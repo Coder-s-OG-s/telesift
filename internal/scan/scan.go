@@ -47,7 +47,20 @@ type Input struct {
 	Scanners  []scanner.Scanner
 	Protect   []string
 	GraphOut  string
+	// EstimateLabelSavings asks the inventory how many series each
+	// drop_label recommendation would save, when the inventory can answer.
+	EstimateLabelSavings bool
 }
+
+// SeriesEstimator is an inventory that can say how many series a metric
+// would have after a label is aggregated away. The Prometheus inventory is
+// one.
+type SeriesEstimator interface {
+	RemainingSeries(ctx context.Context, metric, label string) (int64, error)
+}
+
+// estimateConcurrency bounds the estimate queries sent at once.
+const estimateConcurrency = 4
 
 // Run collects metrics and consumers, recommends cuts, and writes the report
 // to out. It returns an error without writing a report or a graph file when
@@ -85,6 +98,9 @@ func Run(ctx context.Context, in Input, out io.Writer, format report.Format) err
 	recs, err := recommend.WithOptions(g, opts)
 	if err != nil {
 		return err
+	}
+	if est, ok := in.Inventory.(SeriesEstimator); ok && in.EstimateLabelSavings {
+		recs = recommend.ApplySeriesSaved(recs, g, estimate(ctx, est, recs))
 	}
 	if in.GraphOut != "" {
 		if err := writeGraph(in.GraphOut, g); err != nil {
@@ -173,4 +189,38 @@ func writeGraph(path string, g *graph.Graph) error {
 		return fmt.Errorf("scan: write graph: %w", err)
 	}
 	return nil
+}
+
+// estimate asks est for the series left after each drop_label cut. Only
+// drop_label recommendations are queried, never every label of every
+// metric. A failed query is left out, so that recommendation stays "not
+// estimated": an estimate is a nice-to-have and never fails the scan.
+func estimate(ctx context.Context, est SeriesEstimator, recs []recommend.Recommendation) map[recommend.SeriesKey]int64 {
+	var (
+		mu  sync.Mutex
+		wg  sync.WaitGroup
+		out = map[recommend.SeriesKey]int64{}
+		sem = make(chan struct{}, estimateConcurrency)
+	)
+	for _, rec := range recs {
+		if rec.Kind != recommend.KindDropLabel {
+			continue
+		}
+		key := recommend.SeriesKey{Metric: rec.Metric, Label: rec.Label}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			n, err := est.RemainingSeries(ctx, key.Metric, key.Label)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			out[key] = n
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	return out
 }

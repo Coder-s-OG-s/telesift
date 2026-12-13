@@ -66,6 +66,7 @@ func newVersionCommand() *cobra.Command {
 func newScanCommand(path *string, over *config.Overrides) *cobra.Command {
 	var graphOut string
 	var format string
+	var estimate bool
 	cmd := &cobra.Command{
 		Use:   "scan",
 		Short: "Build the usage graph and report unused telemetry",
@@ -81,10 +82,11 @@ failed source does not write a report or a graph file.`,
 			if err != nil {
 				return err
 			}
-			return runScan(cmd.Context(), cmd.OutOrStdout(), cfg, graphOut, format)
+			return runScan(cmd.Context(), cmd.OutOrStdout(), cfg, graphOut, format, estimate)
 		},
 	}
 	cmd.Flags().StringVar(&graphOut, "graph-out", "", "write the usage graph JSON to this file")
 	cmd.Flags().StringVar(&format, "format", "text", "report format: text or json")
+	cmd.Flags().BoolVar(&estimate, "estimate-label-savings", true, "ask Prometheus how many series each label cut saves; one query per cut")
 	return cmd
 }
