@@ -1,0 +1,24 @@
+{
+  "refs": [
+    {
+      "name": "http_requests_total",
+      "labels": ["code", "job"],
+      "allLabels": false
+    },
+    {
+      "name": "http_request_duration_seconds_bucket",
+      "labels": ["le"],
+      "allLabels": false
+    },
+    {
+      "name": "http_request_duration_seconds_count",
+      "labels": [],
+      "allLabels": false
+    },
+    {
+      "name": "grpc_server_handled_total",
+      "labels": ["grpc_code"],
+      "allLabels": false
+    }
+  ]
+}

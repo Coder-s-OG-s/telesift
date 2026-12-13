@@ -13,6 +13,7 @@ import (
 
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 	"github.com/Coder-s-OG-s/telesift/pkg/scanner"
+	"github.com/Coder-s-OG-s/telesift/pkg/scanner/conformance"
 )
 
 var _ scanner.Scanner = (*Scanner)(nil)
@@ -348,3 +349,28 @@ func hasEveryMetric(refs []graph.Ref) bool {
 	}
 	return false
 }
+
+// TestCorpusExpectedRefs runs the conformance check on every input in this
+// scanner's corpus directory. An input with no expected file fails.
+func TestCorpusExpectedRefs(t *testing.T) {
+	inputs, err := conformance.Inputs(filepath.Dir(corpusPath(t, "queries.log")), ".log", ".jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range inputs {
+		consumers, err := New(input).WithNow(corpusNow).WithWindow(30 * 24 * time.Hour).Scan(context.Background())
+		// The corpus has a malformed line on purpose. Any other error fails.
+		var malformed *MalformedError
+		if err != nil && !errors.As(err, &malformed) {
+			t.Fatalf("%s: %v", filepath.Base(input), err)
+		}
+		if err := conformance.Check(input, consumers); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// corpusNow is the time the query log corpus is read at. Lines older than
+// the 30-day window are left out, so the expected file can't depend on the
+// day the test runs.
+var corpusNow = time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)

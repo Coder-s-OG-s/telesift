@@ -12,6 +12,7 @@ import (
 
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 	"github.com/Coder-s-OG-s/telesift/pkg/scanner"
+	"github.com/Coder-s-OG-s/telesift/pkg/scanner/conformance"
 )
 
 var _ scanner.Scanner = (*Scanner)(nil)
@@ -532,4 +533,22 @@ func hasEveryMetric(refs []graph.Ref) bool {
 		}
 	}
 	return false
+}
+
+// TestCorpusExpectedRefs runs the conformance check on every input in this
+// scanner's corpus directory. An input with no expected file fails.
+func TestCorpusExpectedRefs(t *testing.T) {
+	inputs, err := conformance.Inputs(filepath.Dir(corpusPath(t, "http.yaml")), ".yaml", ".yml", ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range inputs {
+		consumers, err := New(input).Scan(context.Background())
+		if err != nil {
+			t.Fatalf("%s: %v", filepath.Base(input), err)
+		}
+		if err := conformance.Check(input, consumers); err != nil {
+			t.Error(err)
+		}
+	}
 }

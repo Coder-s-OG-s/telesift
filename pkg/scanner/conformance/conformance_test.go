@@ -112,3 +112,51 @@ func TestMissingAllLabelsFails(t *testing.T) {
 		t.Fatal("allLabels was not required")
 	}
 }
+
+func TestInputs(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"b.yaml":          "",
+		"b.expected.json": `{"refs":[]}`,
+		"a.yml":           "",
+		"a.expected.json": `{"refs":[]}`,
+		"notes.txt":       "",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Inputs(dir, ".yaml", ".yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{filepath.Join(dir, "a.yml"), filepath.Join(dir, "b.yaml")}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+
+	// An expected file is never an input, even when inputs are JSON.
+	if err := os.WriteFile(filepath.Join(dir, "c.json"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "c.expected.json"), []byte(`{"refs":[]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	json, err := Inputs(dir, ".json")
+	if err != nil || len(json) != 1 || filepath.Base(json[0]) != "c.json" {
+		t.Fatalf("json inputs: %v %v", json, err)
+	}
+
+	// An input with no expected file fails and is named.
+	if err := os.WriteFile(filepath.Join(dir, "new.yaml"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Inputs(dir, ".yaml"); err == nil || !strings.Contains(err.Error(), "new.yaml") {
+		t.Fatalf("missing expected file: %v", err)
+	}
+
+	// A directory with no inputs fails, so a wrong path can't pass.
+	if _, err := Inputs(t.TempDir(), ".yaml"); err == nil {
+		t.Fatal("empty directory passed")
+	}
+}

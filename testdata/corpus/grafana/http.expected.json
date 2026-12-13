@@ -1,0 +1,14 @@
+{
+  "refs": [
+    {
+      "name": "http_requests_total",
+      "labels": ["code", "job"],
+      "allLabels": false
+    },
+    {
+      "name": "http_requests_total",
+      "labels": [],
+      "allLabels": true
+    }
+  ]
+}
