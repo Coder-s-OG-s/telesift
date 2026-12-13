@@ -46,6 +46,23 @@ func buildRules(cfg config.Config) (scanner.Scanner, error) {
 	return s, nil
 }
 
+// buildRuleAPI reads the running rules of one extra ruler, such as Thanos
+// Ruler or Mimir. Its consumer IDs carry the ruler's name, so rule files
+// loaded by several rulers don't clash.
+func buildRuleAPI(_ config.Config, api config.RuleAPI) (scanner.Scanner, error) {
+	opts := []promrules.Option{promrules.WithSource(api.SourceName())}
+	if api.BearerTokenFile != "" {
+		opts = append(opts, promrules.WithBearerTokenFile(api.BearerTokenFile))
+	}
+	if api.BearerTokenEnv != "" {
+		opts = append(opts, promrules.WithBearerTokenEnv(api.BearerTokenEnv))
+	}
+	if api.Tenant != "" {
+		opts = append(opts, promrules.WithHeader("X-Scope-OrgID", api.Tenant))
+	}
+	return promrules.New().WithAPI(api.URL, opts...), nil
+}
+
 func buildGrafana(cfg config.Config) (scanner.Scanner, error) {
 	s := grafana.New(cfg.Grafana.Dashboards...)
 	if cfg.Grafana.URL != "" {

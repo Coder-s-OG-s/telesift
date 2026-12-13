@@ -71,6 +71,25 @@ func WithTimeout(d time.Duration) Option {
 	return func(s *Scanner) { s.timeout = d }
 }
 
+// WithHeader sends an extra request header, for example X-Scope-OrgID for
+// a Mimir or Cortex tenant. Its value is not written into an error.
+func WithHeader(name, value string) Option {
+	return func(s *Scanner) {
+		if s.headers == nil {
+			s.headers = map[string]string{}
+		}
+		s.headers[name] = value
+	}
+}
+
+// WithSource names this rules API in consumer IDs, as
+// promrules:<source>/<file>/<group>/<rule>. Use it when several rulers are
+// scanned, so the same rule file loaded by two of them gives two consumers
+// rather than a duplicate ID. Without it, IDs match a scan of the files.
+func WithSource(name string) Option {
+	return func(s *Scanner) { s.source = name }
+}
+
 // WithHTTPClient uses client for the rules request. Tests use this to point
 // at a local server.
 func WithHTTPClient(client *http.Client) Option {
@@ -141,6 +160,9 @@ func (s *Scanner) scanAPI(ctx context.Context, seen map[string]int) ([]graph.Con
 		if file == "" {
 			file = endpoint
 		}
+		if s.source != "" {
+			file = s.source + "/" + file
+		}
 		for ri, rule := range group.Rules {
 			consumers = append(consumers, ruleConsumer(file, groupName, ri, apiRule2Rule(rule), seen))
 		}
@@ -210,6 +232,9 @@ func (s *Scanner) fetchRules(ctx context.Context, endpoint, token string) ([]byt
 			req.Header.Set("Authorization", "Bearer "+token)
 		} else if s.basicUser != "" || s.basicPass != "" {
 			req.SetBasicAuth(s.basicUser, s.basicPass)
+		}
+		for name, value := range s.headers {
+			req.Header.Set(name, value)
 		}
 		resp, err := s.client().Do(req)
 		if err != nil {

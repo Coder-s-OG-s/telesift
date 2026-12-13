@@ -311,3 +311,31 @@ func rulesBody(t *testing.T, path string) []byte {
 	}
 	return b
 }
+
+func TestAPIHeaderAndSource(t *testing.T) {
+	path := corpusPath(t)
+	body := rulesBody(t, path)
+	var tenant string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tenant = r.Header.Get("X-Scope-OrgID")
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+
+	consumers, err := New().WithAPI(srv.URL+"/prometheus",
+		WithHTTPClient(srv.Client()), WithHeader("X-Scope-OrgID", "team-a"), WithSource("mimir")).Scan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tenant != "team-a" {
+		t.Errorf("X-Scope-OrgID = %q, want team-a", tenant)
+	}
+	if len(consumers) == 0 {
+		t.Fatal("no consumers")
+	}
+	for _, c := range consumers {
+		if !strings.HasPrefix(c.ID, "promrules:mimir/") {
+			t.Errorf("consumer ID %q is not prefixed with the source", c.ID)
+		}
+	}
+}

@@ -71,6 +71,8 @@ type Scanner struct {
 	basicPass  string
 	timeout    time.Duration
 	httpClient *http.Client
+	headers    map[string]string
+	source     string
 }
 
 // New returns a scanner for the given files, directories and globs.

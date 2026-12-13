@@ -44,6 +44,35 @@ type Prometheus struct {
 // Rules lists Prometheus rule files and globs.
 type Rules struct {
 	Files []string `json:"files"`
+	// APIs are extra rulers to read running rules from, such as Thanos
+	// Ruler or the Mimir or Cortex ruler. The Prometheus server in
+	// prometheus.url is always read; it doesn't need an entry here.
+	APIs []RuleAPI `json:"apis"`
+}
+
+// RuleAPI is one extra ruler that serves the Prometheus rules API.
+type RuleAPI struct {
+	// Name prefixes this ruler's consumer IDs. It defaults to the URL's
+	// host and must be unique.
+	Name string `json:"name"`
+	// URL is the root the rules API lives under, for example
+	// http://thanos-ruler:10902 or http://mimir:8080/prometheus.
+	URL string `json:"url"`
+	// Tenant is sent as X-Scope-OrgID, for Mimir and Cortex.
+	Tenant          string `json:"tenant"`
+	BearerTokenFile string `json:"bearerTokenFile"`
+	BearerTokenEnv  string `json:"bearerTokenEnv"`
+}
+
+// SourceName is the name used in this ruler's consumer IDs.
+func (r RuleAPI) SourceName() string {
+	if r.Name != "" {
+		return r.Name
+	}
+	if u, err := url.Parse(r.URL); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return r.URL
 }
 
 // Grafana lists dashboard files and, optionally, a Grafana HTTP API.
@@ -212,6 +241,24 @@ func validate(cfg *Config) error {
 	add("grafana.tokenEnv", checkEnv(cfg.Grafana.TokenEnv))
 	add("queryLog.since", checkSince(cfg))
 	addList(&errs, "rules.files", cfg.Rules.Files)
+	names := map[string]int{}
+	for i, api := range cfg.Rules.APIs {
+		path := fmt.Sprintf("rules.apis[%d]", i)
+		if api.URL == "" {
+			add(path+".url", errors.New("required"))
+		} else {
+			add(path+".url", checkURL(api.URL))
+		}
+		add(path+".bearerTokenEnv", checkEnv(api.BearerTokenEnv))
+		if strings.ContainsAny(api.Tenant, " \t\r\n") {
+			add(path+".tenant", errors.New("must not contain spaces"))
+		}
+		name := api.SourceName()
+		if j, dup := names[name]; dup {
+			add(path+".name", fmt.Errorf("%q is already used by rules.apis[%d]; set a unique name", name, j))
+		}
+		names[name] = i
+	}
 	addList(&errs, "grafana.dashboards", cfg.Grafana.Dashboards)
 	addList(&errs, "slos.sloth", cfg.SLOs.Sloth)
 	addList(&errs, "slos.openslo", cfg.SLOs.OpenSLO)
