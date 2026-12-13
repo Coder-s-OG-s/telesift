@@ -80,9 +80,22 @@ type Consumer struct {
 	Refs   []Ref  `json:"refs"`
 }
 
+// MetricType is the kind of a metric, as its exporter declares it.
+type MetricType string
+
+// Metric types. An empty MetricType means the type is unknown.
+const (
+	TypeCounter   MetricType = "counter"
+	TypeGauge     MetricType = "gauge"
+	TypeHistogram MetricType = "histogram"
+	TypeSummary   MetricType = "summary"
+)
+
 // Metric is one metric as seen by the producer inventory.
 type Metric struct {
 	Name string `json:"name"`
+	// Type is the metric's type, or empty when the inventory doesn't know it.
+	Type MetricType `json:"type,omitempty"`
 	// Series is the number of active series.
 	Series int64 `json:"series"`
 	// Labels maps each label name to its number of distinct values.

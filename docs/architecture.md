@@ -57,7 +57,7 @@ The commands in `internal/cli` wire these steps together. `telesift scan` loads 
 | `internal/version` | Build information set with `-ldflags` | `Version`, `String` |
 | `pkg/graph` | The usage graph and its JSON form | `Graph`, `Metric`, `Consumer`, `Ref`, `ReadJSON` |
 | `pkg/inventory` | Interface for producer inventories | `Inventory` |
-| `pkg/inventory/prometheus` | Reads metrics, series and label counts from the Prometheus HTTP API; marks its own queries with `# telesift:inventory` | `New`, `Inventory` |
+| `pkg/inventory/prometheus` | Reads metrics, their types (from `/api/v1/metadata`), series and label counts from the Prometheus HTTP API; marks its own queries with `# telesift:inventory` | `New`, `Inventory` |
 | `pkg/scanner` | Interface for consumer scanners | `Scanner` |
 | `pkg/promql` | Turns a PromQL expression into the metrics and labels it reads | `Refs` |
 | `pkg/recommend` | Turns a graph into safe cuts | `Recommend`, `WithOptions`, `Options`, `DefaultProtect`, `SeriesSaved` |
