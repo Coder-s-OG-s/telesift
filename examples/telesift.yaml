@@ -15,6 +15,8 @@ grafana:
   url: http://grafana:3000
   dashboards:
     - ./dashboards/*.json
+  # A service account token with Viewer access, plus alert.provisioning:read
+  # so telesift can read Grafana-managed alert rules.
   tokenFile: /var/run/secrets/grafana/token
   tokenEnv: GRAFANA_TOKEN
 
