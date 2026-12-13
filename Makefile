@@ -37,7 +37,7 @@ vet:
 lint:
 	golangci-lint run
 
-## vulncheck: report known vulnerabilities (install: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0, needs jq)
+## vulncheck: report known vulnerabilities (install: go install golang.org/x/vuln/cmd/govulncheck@v1.7.0, needs jq)
 vulncheck:
 	bash hack/govulncheck.sh
 

@@ -77,9 +77,10 @@ jobs:
         with:
           go-version-file: go.mod
 
-      # Pinned, like every other tool in CI. Bump it on purpose.
+      # Pinned, like every other tool in CI. Bump it on purpose. v1.8.0 and
+      # later need Go 1.26, and this job runs the Go version from go.mod.
       - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.7.0
 
       # Fails on vulnerabilities reachable from telesift's code. The ones in
       # packages and modules it imports but never calls are listed in the job
