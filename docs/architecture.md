@@ -100,6 +100,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `otelpolicy` emitter | Recommendations the format can't express safely are skipped and counted, not approximated. |
 | `promrelabel` emitter | Only `drop_metric` is written. `drop_label` is skipped: a scrape-time label drop makes series collide, and a recording rule would need the metric type. |
 | `promrules` scanner | A file or expression that cannot be parsed counts as every metric and every label. Template label names are added to every ref in the rule. PromQL in `query`, `graphLink`, and `tableLink` counts as used, and a non-literal call counts as every metric. A directory symlink that cannot be read fails the scan closed. A failed GET /api/v1/rules counts as every metric. The token is not written into the error. |
+| Extra rulers (`rules.apis`) | Each ruler gets its own rules scanner, and its consumer IDs are prefixed with its name (default: its host), so the same rule file loaded by two rulers gives two consumers instead of a duplicate ID that would stop the scan. Names must be unique. A ruler that can't be read is an error, like the Prometheus rules API. |
 
 ## Where to add things
 
