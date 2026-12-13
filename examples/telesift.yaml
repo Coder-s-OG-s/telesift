@@ -18,6 +18,11 @@ grafana:
   tokenFile: /var/run/secrets/grafana/token
   tokenEnv: GRAFANA_TOKEN
 
+perses:
+  # Files, directories and globs. A directory is walked for .yaml, .yml and .json.
+  dashboards:
+    - ./perses/**/*.yaml
+
 queryLog:
   file: /prometheus/query.log
   since: 720h
