@@ -80,7 +80,25 @@ type searchHit struct {
 	Type string `json:"type"`
 }
 
-func (s *Scanner) scanAPI(ctx context.Context, seen map[string]int) ([]graph.Consumer, error) {
+// libraryCache returns a cache for library panels when the Grafana API is
+// configured and usable, and nil otherwise. Without it, library panels keep
+// counting as every metric.
+func (s *Scanner) libraryCache() *libraryCache {
+	if s.apiURL == "" {
+		return nil
+	}
+	root, err := grafanaRoot(s.apiURL)
+	if err != nil {
+		return nil
+	}
+	token, err := s.bearerToken()
+	if err != nil {
+		return nil
+	}
+	return newLibraryCache(s, root, token)
+}
+
+func (s *Scanner) scanAPI(ctx context.Context, seen map[string]int, lib *libraryCache) ([]graph.Consumer, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -98,11 +116,11 @@ func (s *Scanner) scanAPI(ctx context.Context, seen map[string]int) ([]graph.Con
 			return nil, err
 		}
 		consumers := []graph.Consumer{unmatched(root, seen)}
-		found, ferr := s.fetchDashboards(ctx, root, token, uids, seen)
+		found, ferr := s.fetchDashboards(ctx, root, token, uids, seen, lib)
 		consumers = append(consumers, found...)
 		return consumers, errors.Join(&FileError{Path: root, Err: scrub(err, token)}, ferr)
 	}
-	return s.fetchDashboards(ctx, root, token, uids, seen)
+	return s.fetchDashboards(ctx, root, token, uids, seen, lib)
 }
 
 func (s *Scanner) searchDashboards(ctx context.Context, root, token string) ([]string, error) {
@@ -149,7 +167,7 @@ func (s *Scanner) searchDashboards(ctx context.Context, root, token string) ([]s
 	return uids, errors.New("grafana search did not finish")
 }
 
-func (s *Scanner) fetchDashboards(ctx context.Context, root, token string, uids []string, seen map[string]int) ([]graph.Consumer, error) {
+func (s *Scanner) fetchDashboards(ctx context.Context, root, token string, uids []string, seen map[string]int, lib *libraryCache) ([]graph.Consumer, error) {
 	if len(uids) == 0 {
 		return nil, nil
 	}
@@ -179,6 +197,9 @@ func (s *Scanner) fetchDashboards(ctx context.Context, root, token string, uids 
 			defer wg.Done()
 			defer func() { <-sem }()
 			dash, err := s.getDashboard(ctx, root, token, uid)
+			if err == nil {
+				resolveLibraryPanels(ctx, lib, dash.Panels)
+			}
 			results[i] = result{uid: uid, dash: dash, err: err}
 		}(i, uid)
 	}

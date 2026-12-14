@@ -92,6 +92,7 @@ func (s *Scanner) Scan(ctx context.Context) ([]graph.Consumer, error) {
 	var consumers []graph.Consumer
 	var failures []*FileError
 	seen := map[string]int{}
+	lib := s.libraryCache()
 
 	for _, pattern := range s.paths {
 		if err := ctx.Err(); err != nil {
@@ -107,7 +108,7 @@ func (s *Scanner) Scan(ctx context.Context) ([]graph.Consumer, error) {
 			if err := ctx.Err(); err != nil {
 				return sorted(consumers), errors.Join(joinFailures(failures), err)
 			}
-			found, ferr := scanFile(file, seen)
+			found, ferr := scanFile(ctx, file, seen, lib)
 			consumers = append(consumers, found...)
 			if ferr != nil {
 				failures = append(failures, ferr)
@@ -116,7 +117,7 @@ func (s *Scanner) Scan(ctx context.Context) ([]graph.Consumer, error) {
 	}
 
 	if s.apiURL != "" {
-		found, err := s.scanAPI(ctx, seen)
+		found, err := s.scanAPI(ctx, seen, lib)
 		if err != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
 			return sorted(append(consumers, found...)), errors.Join(joinFailures(failures), err)
 		}
@@ -134,7 +135,7 @@ func sorted(consumers []graph.Consumer) []graph.Consumer {
 	return consumers
 }
 
-func scanFile(path string, seen map[string]int) ([]graph.Consumer, *FileError) {
+func scanFile(ctx context.Context, path string, seen map[string]int, lib *libraryCache) ([]graph.Consumer, *FileError) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return []graph.Consumer{unmatched(path, seen)}, &FileError{Path: path, Err: err}
@@ -143,6 +144,7 @@ func scanFile(path string, seen map[string]int) ([]graph.Consumer, *FileError) {
 	if err != nil {
 		return []graph.Consumer{unmatched(path, seen)}, &FileError{Path: path, Err: err}
 	}
+	resolveLibraryPanels(ctx, lib, dash.Panels)
 	return dashboardConsumers(path, dash, seen), nil
 }
 
