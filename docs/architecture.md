@@ -88,6 +88,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `scanner/openslo` indicatorRef | A reference to an SLI that is not in the scan counts as every metric. A known non-Prometheus source is skipped. |
 | `scanner/perses` query | A query that cannot be parsed, and a query plugin that is not Prometheus, counts as every metric. The queries that did parse are kept. |
 | `scanner/grafana` API | A failed dashboard search or a failed dashboard fetch counts as every metric. The service account token is not written into the error. |
+| `scanner/grafana` alert rules | Grafana-managed alert rules are read from `/api/v1/provisioning/alert-rules`. Server-side expressions and known non-Prometheus queries read nothing; a query that can't be read counts as every metric. A 404 (Grafana before 9.1) adds nothing; any other failure, including a token without permission, is an error and counts as every metric. |
 | `graph.Ref` matching | An invalid pattern matches **every** metric rather than none. |
 | `Graph.LabelsUsed` | A pattern reference or `AllLabels` means every label of the metric counts as read. |
 | `promql.Refs` | Only `sum` and `group` narrow the labels read to their `by (...)` list. Every other aggregation, including ones PromQL adds later, reads every label, because its result depends on how many series are in each group. A selector without an aggregation, a `without (...)`, a regex name and a join without `on (...)` read every label too. An expression that doesn't parse is an error, and the caller counts it as every metric. |

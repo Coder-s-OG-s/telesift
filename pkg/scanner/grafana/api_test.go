@@ -98,6 +98,10 @@ func TestAPIRetries429Once(t *testing.T) {
 			_, _ = w.Write([]byte(`[{"uid":"http","type":"dash-db"}]`))
 			return
 		}
+		if r.URL.Path == alertRulesPath {
+			http.NotFound(w, r) // a Grafana without the alert rules API
+			return
+		}
 		dashHits++
 		if dashHits == 1 {
 			w.Header().Set("Retry-After", "0")
@@ -140,8 +144,15 @@ func TestAPIFailureCountsAsEveryMetric(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), token) {
 		t.Fatalf("err: %v", err)
 	}
-	if len(consumers) != 1 || !reflect.DeepEqual(consumers[0].Refs, []graph.Ref{everyMetric()}) {
-		t.Fatalf("consumers: %#v", consumers)
+	// Both the dashboards and the alert rules failed, and each counts as
+	// every metric.
+	if len(consumers) == 0 {
+		t.Fatal("no consumers")
+	}
+	for _, c := range consumers {
+		if !reflect.DeepEqual(c.Refs, []graph.Ref{everyMetric()}) {
+			t.Fatalf("consumers: %#v", consumers)
+		}
 	}
 }
 

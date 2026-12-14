@@ -100,9 +100,16 @@ func (s *Scanner) scanAPI(ctx context.Context, seen map[string]int) ([]graph.Con
 		consumers := []graph.Consumer{unmatched(root, seen)}
 		found, ferr := s.fetchDashboards(ctx, root, token, uids, seen)
 		consumers = append(consumers, found...)
-		return consumers, errors.Join(&FileError{Path: root, Err: scrub(err, token)}, ferr)
+		alerts, aerr := s.scanAlertRules(ctx, root, token, seen)
+		consumers = append(consumers, alerts...)
+		return consumers, errors.Join(&FileError{Path: root, Err: scrub(err, token)}, ferr, aerr)
 	}
-	return s.fetchDashboards(ctx, root, token, uids, seen)
+	consumers, err := s.fetchDashboards(ctx, root, token, uids, seen)
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return consumers, err
+	}
+	alerts, aerr := s.scanAlertRules(ctx, root, token, seen)
+	return append(consumers, alerts...), errors.Join(err, aerr)
 }
 
 func (s *Scanner) searchDashboards(ctx context.Context, root, token string) ([]string, error) {
@@ -284,21 +291,30 @@ func (s *Scanner) get(ctx context.Context, endpoint, token string) ([]byte, erro
 			return nil, err
 		}
 		if resp.StatusCode != http.StatusOK {
-			return nil, statusError(resp.Status, body)
+			return nil, statusError(resp.StatusCode, resp.Status, body)
 		}
 		return body, nil
 	}
 	return nil, errors.New("grafana returned 429")
 }
 
-func statusError(status string, body []byte) error {
+// httpStatusError is a non-200 answer from Grafana. code lets callers tell,
+// for example, a missing endpoint from a missing permission.
+type httpStatusError struct {
+	code int
+	msg  string
+}
+
+func (e *httpStatusError) Error() string { return e.msg }
+
+func statusError(code int, status string, body []byte) error {
 	var parsed struct {
 		Message string `json:"message"`
 	}
 	if json.Unmarshal(body, &parsed) == nil && parsed.Message != "" {
-		return fmt.Errorf("grafana returned %s: %s", status, parsed.Message)
+		return &httpStatusError{code: code, msg: fmt.Sprintf("grafana returned %s: %s", status, parsed.Message)}
 	}
-	return fmt.Errorf("grafana returned %s", status)
+	return &httpStatusError{code: code, msg: fmt.Sprintf("grafana returned %s", status)}
 }
 
 func retryAfter(v string) time.Duration {
