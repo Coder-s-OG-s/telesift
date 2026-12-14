@@ -12,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/prometheus/promql/parser"
+
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
+	"github.com/Coder-s-OG-s/telesift/pkg/promql"
 )
 
 func TestCollect_Success(t *testing.T) {
@@ -536,5 +539,109 @@ func TestCollect_CanceledContextWaitsAndFails(t *testing.T) {
 	cancel()
 	if _, err := inv.Collect(ctx); err == nil {
 		t.Fatal("Collect with a canceled context: want error")
+	}
+}
+
+func TestLabelCardinalityQuery_QuotesNonClassicLabelNames(t *testing.T) {
+	p := promql.NewParser()
+	tests := []struct {
+		label string
+		want  string
+	}{
+		{"cpu", `count(count by (cpu) ({__name__="node_cpu_seconds_total"}))`},
+		{"_private9", `count(count by (_private9) ({__name__="node_cpu_seconds_total"}))`},
+		{"k8s.pod.name", `count(count by ("k8s.pod.name") ({__name__="node_cpu_seconds_total"}))`},
+		{"service-name", `count(count by ("service-name") ({__name__="node_cpu_seconds_total"}))`},
+		{"9lives", `count(count by ("9lives") ({__name__="node_cpu_seconds_total"}))`},
+		{`say "hi"`, `count(count by ("say \"hi\"") ({__name__="node_cpu_seconds_total"}))`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.label, func(t *testing.T) {
+			got := labelCardinalityQuery("node_cpu_seconds_total", tt.label)
+			if got != tt.want {
+				t.Fatalf("labelCardinalityQuery() = %s, want %s", got, tt.want)
+			}
+			expr, err := p.ParseExpr(got)
+			if err != nil {
+				t.Fatalf("ParseExpr(%s) error = %v", got, err)
+			}
+			inner := expr.(*parser.AggregateExpr).Expr.(*parser.AggregateExpr)
+			if len(inner.Grouping) != 1 || inner.Grouping[0] != tt.label {
+				t.Fatalf("grouping = %q, want [%q]", inner.Grouping, tt.label)
+			}
+		})
+	}
+}
+
+func TestCollect_DottedLabelName(t *testing.T) {
+	p := promql.NewParser()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/label/__name__/values":
+			_ = json.NewEncoder(w).Encode(apiResponse[[]string]{
+				Status: "success",
+				Data:   []string{"container_cpu_usage_seconds_total"},
+			})
+		case "/api/v1/status/tsdb":
+			_ = json.NewEncoder(w).Encode(apiResponse[tsdbStatusData]{
+				Status: "success",
+				Data: tsdbStatusData{
+					SeriesCountByMetricName: []struct {
+						Name  string `json:"name"`
+						Value int64  `json:"value"`
+					}{{Name: "container_cpu_usage_seconds_total", Value: 900}},
+				},
+			})
+		case "/api/v1/labels":
+			_ = json.NewEncoder(w).Encode(apiResponse[[]string]{
+				Status: "success",
+				Data:   []string{"__name__", "k8s.pod.name", "mode"},
+			})
+		case "/api/v1/query":
+			q := r.URL.Query().Get("query")
+			// Answer like Prometheus: a query that does not parse is a bad_data error.
+			if _, err := p.ParseExpr(q); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(apiResponse[queryResultData]{
+					Status: "error", ErrorType: "bad_data", Error: err.Error(),
+				})
+				return
+			}
+			val := "3"
+			if strings.Contains(q, `"k8s.pod.name"`) {
+				val = "42"
+			}
+			_ = json.NewEncoder(w).Encode(apiResponse[queryResultData]{
+				Status: "success",
+				Data: queryResultData{
+					ResultType: "vector",
+					Result: []struct {
+						Metric map[string]string `json:"metric"`
+						Value  [2]any            `json:"value"`
+					}{{Metric: map[string]string{}, Value: [2]any{1609459200, val}}},
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ts.Close()
+
+	inv, err := New(ts.URL, WithSeriesThreshold(500))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	metrics, err := inv.Collect(context.Background())
+	if err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	want := []graph.Metric{{
+		Name:   "container_cpu_usage_seconds_total",
+		Series: 900,
+		Labels: map[string]int64{"k8s.pod.name": 42, "mode": 3},
+	}}
+	if !reflect.DeepEqual(metrics, want) {
+		t.Fatalf("Collect() = %+v, want %+v", metrics, want)
 	}
 }
