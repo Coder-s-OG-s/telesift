@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
@@ -30,11 +31,60 @@ type File struct {
 	Refs []Expected `json:"refs"`
 }
 
+// ExpectedSuffix ends the name of the expected file next to a corpus input.
+const ExpectedSuffix = ".expected.json"
+
+// Inputs lists the corpus inputs in dir whose extension is one of exts,
+// sorted by name. Expected files are skipped. An input with no sibling
+// expected file is an error, so a new corpus file can't go unchecked.
+func Inputs(dir string, exts ...string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var inputs []string
+	var missing []error
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || strings.HasSuffix(name, ExpectedSuffix) || !hasExt(name, exts) {
+			continue
+		}
+		input := filepath.Join(dir, name)
+		if _, err := os.Stat(expectedPath(input)); err != nil {
+			missing = append(missing, fmt.Errorf("conformance: %s has no %s: %w", input, ExpectedSuffix, err))
+			continue
+		}
+		inputs = append(inputs, input)
+	}
+	if err := errors.Join(missing...); err != nil {
+		return nil, err
+	}
+	if len(inputs) == 0 {
+		return nil, fmt.Errorf("conformance: no inputs in %s", dir)
+	}
+	sort.Strings(inputs)
+	return inputs, nil
+}
+
+func hasExt(name string, exts []string) bool {
+	ext := filepath.Ext(name)
+	for _, want := range exts {
+		if strings.EqualFold(ext, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func expectedPath(inputPath string) string {
+	return strings.TrimSuffix(inputPath, filepath.Ext(inputPath)) + ExpectedSuffix
+}
+
 // Check reads the sibling `<name>.expected.json` for inputPath and compares
 // it to consumers.
 func Check(inputPath string, consumers []graph.Consumer) error {
-	expectedPath := strings.TrimSuffix(inputPath, filepath.Ext(inputPath)) + ".expected.json"
-	data, err := os.ReadFile(expectedPath)
+	expected := expectedPath(inputPath)
+	data, err := os.ReadFile(expected)
 	if err != nil {
 		return err
 	}
@@ -42,7 +92,7 @@ func Check(inputPath string, consumers []graph.Consumer) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&want); err != nil {
-		return fmt.Errorf("conformance: %s: %w", expectedPath, err)
+		return fmt.Errorf("conformance: %s: %w", expected, err)
 	}
 	return CheckRefs(inputPath, consumers, want)
 }

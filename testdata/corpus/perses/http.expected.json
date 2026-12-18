@@ -1,0 +1,19 @@
+{
+  "refs": [
+    {
+      "name": "http_requests_total",
+      "labels": ["code", "job"],
+      "allLabels": false
+    },
+    {
+      "name": "http_request_duration_seconds_bucket",
+      "labels": ["job", "le"],
+      "allLabels": false
+    },
+    {
+      "name": "up",
+      "labels": ["job"],
+      "allLabels": true
+    }
+  ]
+}
