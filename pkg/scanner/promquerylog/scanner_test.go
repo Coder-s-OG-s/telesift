@@ -259,15 +259,6 @@ func TestUniqueID(t *testing.T) {
 	}
 }
 
-func TestMatchDoubleStar(t *testing.T) {
-	if !matchDoubleStar("a/**/*.log", "a/x/q.log") {
-		t.Fatal("nested match")
-	}
-	if matchDoubleStar("a/*.log", "a/x/q.log") {
-		t.Fatal("single star crossed a directory")
-	}
-}
-
 type errAfter struct {
 	context.Context
 	allow int

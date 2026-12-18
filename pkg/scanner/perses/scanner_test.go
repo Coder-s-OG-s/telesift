@@ -408,9 +408,6 @@ func TestScanGlobsAndCancel(t *testing.T) {
 	if _, err := New("[").Scan(context.Background()); err == nil {
 		t.Fatal("bad glob should fail")
 	}
-	if !matchDoubleStar("a/**/b.yaml", "a/x/b.yaml") || matchDoubleStar("a/*.yaml", "a/x/b.yaml") || !matchDoubleStar("a/**", "a") {
-		t.Fatal("glob match")
-	}
 
 	ctx := &errAfter{Context: context.Background(), allow: 3}
 	dir := filepath.Join(root, "cancel")

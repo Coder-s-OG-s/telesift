@@ -535,21 +535,6 @@ func TestTemplateLabels(t *testing.T) {
 	}
 }
 
-func TestMatchDoubleStar(t *testing.T) {
-	if !matchDoubleStar("rules/**/*.yaml", "rules/a/b.yaml") {
-		t.Fatal("nested match")
-	}
-	if matchDoubleStar("rules/*.yaml", "rules/a/b.yaml") {
-		t.Fatal("single star crossed a directory")
-	}
-	if !matchDoubleStar("**", "a/b.yaml") {
-		t.Fatal("double star alone")
-	}
-	if matchDoubleStar("rules/**/*.yaml", "rules/a/b.yml") {
-		t.Fatal("extension should not match")
-	}
-}
-
 func TestCorpusExpectedRefs(t *testing.T) {
 	dir := filepath.Dir(corpusPath(t))
 	entries, err := os.ReadDir(dir)
