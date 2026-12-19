@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Coder-s-OG-s/telesift/internal/report"
@@ -179,5 +180,93 @@ func TestRunCanceled(t *testing.T) {
 	err := Run(ctx, sampleInput(""), &bytes.Buffer{}, report.Text)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err: %v", err)
+	}
+}
+
+// estimatingInventory is a memInventory that can also estimate label cuts.
+type estimatingInventory struct {
+	memInventory
+	remaining map[string]int64 // "metric/label" -> series left
+	asked     *calls
+}
+
+// calls records estimate requests; scan sends them concurrently.
+type calls struct {
+	mu   sync.Mutex
+	list []string
+}
+
+func (e estimatingInventory) RemainingSeries(_ context.Context, metric, label string) (int64, error) {
+	e.asked.mu.Lock()
+	e.asked.list = append(e.asked.list, metric+"/"+label)
+	e.asked.mu.Unlock()
+	n, ok := e.remaining[metric+"/"+label]
+	if !ok {
+		return 0, errors.New("no data")
+	}
+	return n, nil
+}
+
+func estimateInput(remaining map[string]int64, asked *calls, enabled bool) Input {
+	return Input{
+		Inventory: estimatingInventory{
+			memInventory: memInventory{name: "prometheus", metrics: []graph.Metric{
+				{Name: "http_requests_total", Series: 100, Labels: map[string]int64{"pod": 25, "code": 4}},
+				{Name: "node_load1", Series: 10, Labels: map[string]int64{"instance": 10}},
+			}},
+			remaining: remaining,
+			asked:     asked,
+		},
+		Scanners: []scanner.Scanner{memScanner{name: "rules", consumers: []graph.Consumer{
+			{ID: "rules:alert", Kind: graph.KindAlertRule, Refs: []graph.Ref{
+				{Signal: graph.SignalMetric, Name: "http_requests_total", Labels: []string{"code"}},
+				{Signal: graph.SignalMetric, Name: "node_load1", Labels: []string{"job"}},
+			}},
+		}}},
+		EstimateLabelSavings: enabled,
+	}
+}
+
+func TestRunEstimatesLabelSavings(t *testing.T) {
+	asked := &calls{}
+	in := estimateInput(map[string]int64{"http_requests_total/pod": 4}, asked, true)
+	var out bytes.Buffer
+	if err := Run(context.Background(), in, &out, report.JSON); err != nil {
+		t.Fatal(err)
+	}
+	var r report.Report
+	if err := json.Unmarshal(out.Bytes(), &r); err != nil {
+		t.Fatal(err)
+	}
+	saved := map[string]int64{}
+	for _, l := range r.UnusedLabels {
+		saved[l.Metric+"/"+l.Label] = l.SeriesSaved
+	}
+	if saved["http_requests_total/pod"] != 96 {
+		t.Errorf("pod saving = %d, want 96 (100 series, 4 left)", saved["http_requests_total/pod"])
+	}
+	// The estimate for node_load1/instance failed, so it stays "not estimated".
+	if v, ok := saved["node_load1/instance"]; !ok || v != 0 {
+		t.Errorf("failed estimate: saving = %d, present = %v; want 0 and present", v, ok)
+	}
+	// Only drop_label cuts are queried, never used labels.
+	for _, a := range asked.list {
+		if a == "http_requests_total/code" {
+			t.Errorf("asked about a used label: %v", asked.list)
+		}
+	}
+	if len(asked.list) != 2 {
+		t.Errorf("asked %d estimates, want 2: %v", len(asked.list), asked.list)
+	}
+}
+
+func TestRunSkipsEstimatesWhenDisabled(t *testing.T) {
+	asked := &calls{}
+	in := estimateInput(map[string]int64{"http_requests_total/pod": 4}, asked, false)
+	if err := Run(context.Background(), in, &bytes.Buffer{}, report.Text); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked.list) != 0 {
+		t.Errorf("estimates were requested with the flag off: %v", asked.list)
 	}
 }
