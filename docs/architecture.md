@@ -107,7 +107,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 
 | You want to… | Add it here | Implement |
 | --- | --- | --- |
-| Read a new dashboard tool, rule format, SLO format or query log | `pkg/scanner/<name>/` | `scanner.Scanner` |
+| Read a new dashboard tool, rule format, SLO format or query log | `pkg/scanner/<name>/` | `scanner.Scanner`, see [Writing a scanner](writing-a-scanner.md) |
 | Read what exists from a new backend | `pkg/inventory/<name>/` | `inventory.Inventory` |
 | Write a new output format | `pkg/emit/<name>/` | `emit.Emitter` |
 | Add test inputs | `testdata/corpus/<source>/` | an input file plus `<name>.expected.json` |
