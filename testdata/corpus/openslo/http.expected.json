@@ -1,0 +1,14 @@
+{
+  "refs": [
+    {
+      "name": "http_requests_total",
+      "labels": ["code"],
+      "allLabels": false
+    },
+    {
+      "name": "http_request_duration_seconds_bucket",
+      "labels": ["le"],
+      "allLabels": false
+    }
+  ]
+}

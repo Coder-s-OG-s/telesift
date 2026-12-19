@@ -8,7 +8,7 @@ LDFLAGS := -s -w \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
 
-.PHONY: all build test cover fmt vet lint tidy check clean demo demo-scan demo-down
+.PHONY: all build test cover fmt vet lint tidy check clean demo demo-scan demo-down release-snapshot
 
 all: check build
 
@@ -57,9 +57,13 @@ demo-scan: build
 demo-down:
 	bash demo/down.sh
 
+## release-snapshot: build every release target into dist/ without publishing
+release-snapshot:
+	goreleaser release --snapshot --clean
+
 ## clean: remove build output
 clean:
-	rm -rf bin coverage.out
+	rm -rf bin dist coverage.out
 
 ## help: list targets
 help:

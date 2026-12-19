@@ -12,6 +12,7 @@ import (
 
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 	"github.com/Coder-s-OG-s/telesift/pkg/scanner"
+	"github.com/Coder-s-OG-s/telesift/pkg/scanner/conformance"
 )
 
 var _ scanner.Scanner = (*Scanner)(nil)
@@ -494,24 +495,6 @@ func TestScanEmpty(t *testing.T) {
 	}
 }
 
-func TestMatchDoubleStar(t *testing.T) {
-	if !matchDoubleStar("a/**/b.json", "a/x/y/b.json") {
-		t.Fatal("nested match")
-	}
-	if matchDoubleStar("a/*.json", "a/x/b.json") {
-		t.Fatal("single star crossed a directory")
-	}
-	if !matchDoubleStar("a/**", "a/b.json") {
-		t.Fatal("** did not match a nested file")
-	}
-	if matchDoubleStar("a/**", "b/a.json") {
-		t.Fatal("** matched the wrong directory")
-	}
-	if !matchDoubleStar("**", "a/b") {
-		t.Fatal("bare **")
-	}
-}
-
 type errAfter struct {
 	context.Context
 	allow int
@@ -586,4 +569,22 @@ func hasEveryMetric(refs []graph.Ref) bool {
 		}
 	}
 	return false
+}
+
+// TestCorpusExpectedRefs runs the conformance check on every input in this
+// scanner's corpus directory. An input with no expected file fails.
+func TestCorpusExpectedRefs(t *testing.T) {
+	inputs, err := conformance.Inputs(filepath.Dir(corpusPath(t)), ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range inputs {
+		consumers, err := New(input).Scan(context.Background())
+		if err != nil {
+			t.Fatalf("%s: %v", filepath.Base(input), err)
+		}
+		if err := conformance.Check(input, consumers); err != nil {
+			t.Error(err)
+		}
+	}
 }

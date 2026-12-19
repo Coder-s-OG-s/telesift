@@ -1,4 +1,19 @@
-package openslo
+// Package files expands the file, directory and glob paths that scanners
+// are configured with into a sorted list of files.
+//
+// Every file-based scanner reads its inputs the same way:
+//
+//   - a file is returned as is, whatever its extension;
+//   - a directory is walked, and files with one of the scanner's extensions
+//     are returned;
+//   - a pattern with *, ? or [ is matched with filepath.Glob, and a matching
+//     directory is walked as above;
+//   - a pattern with ** matches across directories.
+//
+// Symlinks to directories are followed. A cycle, a link that cannot be
+// stat'ed, and a pattern that matches nothing are errors, so the caller
+// counts that input as used instead of silently skipping it.
+package files
 
 import (
 	"errors"
@@ -9,14 +24,41 @@ import (
 	"strings"
 )
 
-func expand(pattern string) ([]string, error) {
+// ErrNoMatch is returned when a glob pattern matches no files.
+var ErrNoMatch = errors.New("no files matched")
+
+// Kind describes which files a scanner reads from a directory.
+type Kind struct {
+	// Exts are the file extensions to keep when walking a directory, with a
+	// leading dot, for example ".yaml". They are compared case-insensitively.
+	Exts []string
+	// Empty is the error text when a directory holds none of those files,
+	// for example "no rule files".
+	Empty string
+}
+
+// keep reports whether path has one of the kind's extensions.
+func (k Kind) keep(path string) bool {
+	ext := filepath.Ext(path)
+	for _, want := range k.Exts {
+		if strings.EqualFold(ext, want) {
+			return true
+		}
+	}
+	return false
+}
+
+// Expand returns the sorted files that pattern names. Callers may use
+// slash-separated paths on every OS.
+func Expand(pattern string, kind Kind) ([]string, error) {
 	if strings.Contains(pattern, "**") {
 		return expandDoubleStar(pattern)
 	}
+	// Glob and Stat use the OS separator.
 	pattern = filepath.FromSlash(pattern)
 	info, err := os.Stat(pattern)
 	if err == nil && info.IsDir() {
-		return yamlFiles(pattern)
+		return inDir(pattern, kind)
 	}
 	if hasMeta(pattern) {
 		matches, gerr := filepath.Glob(pattern)
@@ -24,7 +66,7 @@ func expand(pattern string) ([]string, error) {
 			return nil, gerr
 		}
 		if len(matches) == 0 {
-			return nil, errors.New("no files matched")
+			return nil, ErrNoMatch
 		}
 		var files []string
 		for _, match := range matches {
@@ -33,9 +75,9 @@ func expand(pattern string) ([]string, error) {
 				return nil, serr
 			}
 			if info.IsDir() {
-				found, yerr := yamlFiles(match)
-				if yerr != nil {
-					return nil, yerr
+				found, derr := inDir(match, kind)
+				if derr != nil {
+					return nil, derr
 				}
 				files = append(files, found...)
 				continue
@@ -51,11 +93,10 @@ func expand(pattern string) ([]string, error) {
 	return []string{pattern}, nil
 }
 
-func yamlFiles(dir string) ([]string, error) {
+func inDir(dir string, kind Kind) ([]string, error) {
 	var files []string
 	err := walkTree(dir, func(path string) error {
-		switch strings.ToLower(filepath.Ext(path)) {
-		case ".yaml", ".yml":
+		if kind.keep(path) {
 			files = append(files, path)
 		}
 		return nil
@@ -64,7 +105,11 @@ func yamlFiles(dir string) ([]string, error) {
 		return nil, err
 	}
 	if len(files) == 0 {
-		return nil, errors.New("no openslo specs")
+		empty := kind.Empty
+		if empty == "" {
+			empty = "no matching files"
+		}
+		return nil, errors.New(empty)
 	}
 	sort.Strings(files)
 	return files, nil
@@ -145,7 +190,7 @@ func expandDoubleStar(pattern string) ([]string, error) {
 	}
 	var matches []string
 	err := walkTree(filepath.FromSlash(root), func(path string) error {
-		if matchDoubleStar(slash, filepath.ToSlash(path)) {
+		if Match(slash, filepath.ToSlash(path)) {
 			matches = append(matches, path)
 		}
 		return nil
@@ -154,13 +199,16 @@ func expandDoubleStar(pattern string) ([]string, error) {
 		return nil, err
 	}
 	if len(matches) == 0 {
-		return nil, errors.New("no files matched")
+		return nil, ErrNoMatch
 	}
 	sort.Strings(matches)
 	return matches, nil
 }
 
-func matchDoubleStar(pattern, path string) bool {
+// Match reports whether the slash-separated path matches pattern. A **
+// segment matches any number of directories, including none. Other
+// segments follow filepath.Match.
+func Match(pattern, path string) bool {
 	return matchSegments(strings.Split(pattern, "/"), strings.Split(path, "/"))
 }
 

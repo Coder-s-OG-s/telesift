@@ -490,7 +490,7 @@ func (inv *Inventory) collectViaLabelQueries(ctx context.Context, metricName str
 			continue
 		}
 		// Query: count(count by (<label>) ({__name__="<metric>"}))
-		queryStr := fmt.Sprintf("count(count by (%s) ({__name__=%q}))", labelName, metricName)
+		queryStr := labelCardinalityQuery(metricName, labelName)
 		var queryResp apiResponse[queryResultData]
 		qq := url.Values{}
 		qq.Set("query", queryStr)
@@ -515,6 +515,38 @@ func (inv *Inventory) collectViaLabelQueries(ctx context.Context, metricName str
 		Series: seriesCount,
 		Labels: labelsMap,
 	}, nil
+}
+
+// labelCardinalityQuery returns count(count by (<label>) ({__name__="<metric>"})).
+// A label name that is not a classic identifier, such as the OpenTelemetry
+// k8s.pod.name, is quoted with the Prometheus 3 syntax (by ("k8s.pod.name")):
+// inserted as-is it would make the query invalid.
+func labelCardinalityQuery(metricName, labelName string) string {
+	return fmt.Sprintf("count(count by (%s) ({__name__=%q}))", promQLLabelName(labelName), metricName)
+}
+
+// promQLLabelName returns labelName as it can be written in a by (...) clause:
+// unchanged when it matches [a-zA-Z_][a-zA-Z0-9_]*, quoted otherwise.
+func promQLLabelName(labelName string) string {
+	if isClassicLabelName(labelName) {
+		return labelName
+	}
+	return strconv.Quote(labelName)
+}
+
+func isClassicLabelName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i, c := range name {
+		switch {
+		case c == '_', c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
+		case i > 0 && c >= '0' && c <= '9':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // parseSampleValue safely parses Prometheus metric sample values which may be
