@@ -22,6 +22,7 @@ var sourceBuilders = struct {
 	queryLog   func(config.Config) (scanner.Scanner, error)
 	sloth      func(config.Config) (scanner.Scanner, error)
 	openslo    func(config.Config) (scanner.Scanner, error)
+	ruleAPI    func(config.Config, config.RuleAPI) (scanner.Scanner, error)
 }{
 	prometheus: buildPrometheus,
 	rules:      buildRules,
@@ -29,6 +30,7 @@ var sourceBuilders = struct {
 	queryLog:   buildQueryLog,
 	sloth:      buildSloth,
 	openslo:    buildOpenSLO,
+	ruleAPI:    buildRuleAPI,
 }
 
 func runScan(ctx context.Context, out io.Writer, cfg *config.Config, graphOut, format string) error {
@@ -88,6 +90,17 @@ func sources(cfg *config.Config) (inventory.Inventory, []scanner.Scanner, error)
 		}
 		if built == nil {
 			return nil, nil, fmt.Errorf("%s: scanner is not linked", step.name)
+		}
+		scanners = append(scanners, built)
+	}
+	for _, api := range cfg.Rules.APIs {
+		name := "rules " + api.SourceName()
+		if sourceBuilders.ruleAPI == nil {
+			return nil, nil, fmt.Errorf("%s: scanner is not linked", name)
+		}
+		built, err := sourceBuilders.ruleAPI(*cfg, api)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", name, err)
 		}
 		scanners = append(scanners, built)
 	}

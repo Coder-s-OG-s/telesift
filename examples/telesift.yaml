@@ -10,6 +10,15 @@ prometheus:
 rules:
   files:
     - ./rules/**/*.yaml
+  # Extra rulers whose running rules telesift should read. The Prometheus
+  # server above is always read and needs no entry here.
+  apis:
+    - name: thanos-ruler
+      url: http://thanos-ruler:10902
+    - name: mimir
+      url: http://mimir:8080/prometheus
+      tenant: team-a                  # sent as X-Scope-OrgID
+      bearerTokenFile: /var/run/secrets/mimir/token
 
 grafana:
   url: http://grafana:3000

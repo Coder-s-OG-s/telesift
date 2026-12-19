@@ -142,3 +142,68 @@ func TestLoadMissingFile(t *testing.T) {
 		t.Fatal(ferr)
 	}
 }
+
+func TestLoadRuleAPIs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rulers.yaml")
+	body := `
+rules:
+  apis:
+    - url: http://thanos-ruler:10902
+    - name: mimir-team-a
+      url: http://mimir:8080/prometheus
+      tenant: team-a
+      bearerTokenEnv: MIMIR_TOKEN
+`
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path, Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Rules.APIs) != 2 {
+		t.Fatalf("rules.apis = %+v", cfg.Rules.APIs)
+	}
+	if got := cfg.Rules.APIs[0].SourceName(); got != "thanos-ruler:10902" {
+		t.Errorf("default name = %q, want the host", got)
+	}
+	if got := cfg.Rules.APIs[1].SourceName(); got != "mimir-team-a" {
+		t.Errorf("explicit name = %q", got)
+	}
+	if cfg.Rules.APIs[1].Tenant != "team-a" {
+		t.Errorf("tenant = %q", cfg.Rules.APIs[1].Tenant)
+	}
+}
+
+func TestLoadRuleAPIErrors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bad-rulers.yaml")
+	body := `
+rules:
+  apis:
+    - tenant: team-a
+    - url: ftp://ruler
+    - url: http://ruler:9090
+      bearerTokenEnv: "1bad"
+      tenant: "team a"
+    - url: http://ruler:9090/other
+`
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(path, Overrides{})
+	if err == nil {
+		t.Fatal("expected errors")
+	}
+	msg := err.Error()
+	for _, want := range []string{
+		"rules.apis[0].url: required",
+		"rules.apis[1].url",
+		"rules.apis[2].bearerTokenEnv",
+		"rules.apis[2].tenant",
+		"rules.apis[3].name", // same host as rules.apis[2]
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error %q missing %s", msg, want)
+		}
+	}
+}
