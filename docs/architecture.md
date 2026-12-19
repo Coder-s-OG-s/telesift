@@ -59,6 +59,7 @@ The commands in `internal/cli` wire these steps together. `telesift scan` loads 
 | `pkg/inventory` | Interface for producer inventories | `Inventory` |
 | `pkg/inventory/prometheus` | Reads metrics, series and label counts from the Prometheus HTTP API; marks its own queries with `# telesift:inventory` | `New`, `Inventory` |
 | `pkg/scanner` | Interface for consumer scanners | `Scanner` |
+| `pkg/scanner/files` | Expands the files, directories and globs that file-based scanners read | `Expand`, `Kind`, `Match` |
 | `pkg/promql` | Turns a PromQL expression into the metrics and labels it reads | `Refs` |
 | `pkg/recommend` | Turns a graph into safe cuts | `Recommend`, `WithOptions`, `Options`, `DefaultProtect`, `SeriesSaved` |
 | `pkg/scanner/promrules` | Reads Prometheus rule files and GET /api/v1/rules | `Scanner`, `New`, `WithAPI` |
@@ -88,6 +89,7 @@ These are the places the code enforces it. A change that weakens any of them nee
 | `scanner/openslo` indicatorRef | A reference to an SLI that is not in the scan counts as every metric. A known non-Prometheus source is skipped. |
 | `scanner/perses` query | A query that cannot be parsed, and a query plugin that is not Prometheus, counts as every metric. The queries that did parse are kept. |
 | `scanner/grafana` API | A failed dashboard search or a failed dashboard fetch counts as every metric. The service account token is not written into the error. |
+| `scanner/files` | A glob that matches nothing, a broken symlink and a symlink cycle are errors, so the scanner counts that input as every metric instead of skipping it. |
 | `graph.Ref` matching | An invalid pattern matches **every** metric rather than none. |
 | `Graph.LabelsUsed` | A pattern reference or `AllLabels` means every label of the metric counts as read. |
 | `promql.Refs` | Only `sum` and `group` narrow the labels read to their `by (...)` list. Every other aggregation, including ones PromQL adds later, reads every label, because its result depends on how many series are in each group. A selector without an aggregation, a `without (...)`, a regex name and a join without `on (...)` read every label too. An expression that doesn't parse is an error, and the caller counts it as every metric. |

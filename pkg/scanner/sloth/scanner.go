@@ -29,7 +29,11 @@ import (
 
 	"github.com/Coder-s-OG-s/telesift/pkg/graph"
 	"github.com/Coder-s-OG-s/telesift/pkg/promql"
+	"github.com/Coder-s-OG-s/telesift/pkg/scanner/files"
 )
+
+// specFiles are the files this scanner reads from a directory.
+var specFiles = files.Kind{Exts: []string{".yaml", ".yml"}, Empty: "no sloth specs"}
 
 // windowPattern matches the range placeholder Sloth substitutes when it
 // generates recording rules.
@@ -82,13 +86,13 @@ func (s *Scanner) Scan(ctx context.Context) ([]graph.Consumer, error) {
 		if err := ctx.Err(); err != nil {
 			return sorted(consumers), errors.Join(joinFailures(failures), err)
 		}
-		files, err := expand(pattern)
+		matched, err := files.Expand(pattern, specFiles)
 		if err != nil {
 			failures = append(failures, &FileError{Path: pattern, Err: err})
 			consumers = append(consumers, unmatched(pattern, seen))
 			continue
 		}
-		for _, file := range files {
+		for _, file := range matched {
 			if err := ctx.Err(); err != nil {
 				return sorted(consumers), errors.Join(joinFailures(failures), err)
 			}

@@ -1,0 +1,24 @@
+{
+  "refs": [
+    {
+      "name": "up",
+      "labels": [],
+      "allLabels": true
+    },
+    {
+      "name": "prometheus_http_requests_total",
+      "labels": [],
+      "allLabels": true
+    },
+    {
+      "name": "node_exporter_build_info",
+      "labels": [],
+      "allLabels": true
+    },
+    {
+      "name": "prometheus_build_info",
+      "labels": [],
+      "allLabels": true
+    }
+  ]
+}
