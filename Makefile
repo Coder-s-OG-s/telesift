@@ -8,7 +8,7 @@ LDFLAGS := -s -w \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
 
-.PHONY: all build test cover fmt vet lint tidy check clean release-snapshot
+.PHONY: all build test cover fmt vet lint tidy check clean demo demo-scan demo-down release-snapshot
 
 all: check build
 
@@ -44,6 +44,18 @@ tidy:
 ## check: everything CI runs, except the DCO check
 check: vet lint test
 	@test -z "$$(gofmt -l .)" || (echo "Run 'make fmt'"; gofmt -l .; exit 1)
+
+## demo: create the local demo cluster (kind + kube-prometheus-stack), see demo/README.md
+demo:
+	bash demo/up.sh
+
+## demo-scan: scan the demo cluster and write demo/out/
+demo-scan: build
+	bash demo/scan.sh
+
+## demo-down: delete the demo cluster
+demo-down:
+	bash demo/down.sh
 
 ## release-snapshot: build every release target into dist/ without publishing
 release-snapshot:

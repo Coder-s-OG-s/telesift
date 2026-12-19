@@ -1,0 +1,11 @@
+# telesift config for the demo cluster. scan.sh forwards these ports and
+# copies the query log into out/ before running telesift.
+prometheus:
+  url: http://localhost:9090
+
+grafana:
+  url: http://localhost:3000
+
+queryLog:
+  file: out/query.log
+  since: 24h
