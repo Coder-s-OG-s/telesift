@@ -12,6 +12,7 @@ import (
 	"github.com/Coder-s-OG-s/telesift/pkg/scanner"
 	"github.com/Coder-s-OG-s/telesift/pkg/scanner/grafana"
 	"github.com/Coder-s-OG-s/telesift/pkg/scanner/openslo"
+	"github.com/Coder-s-OG-s/telesift/pkg/scanner/perses"
 	"github.com/Coder-s-OG-s/telesift/pkg/scanner/promquerylog"
 	"github.com/Coder-s-OG-s/telesift/pkg/scanner/promrules"
 	"github.com/Coder-s-OG-s/telesift/pkg/scanner/sloth"
@@ -59,6 +60,10 @@ func buildGrafana(cfg config.Config) (scanner.Scanner, error) {
 		s = s.WithAPI(cfg.Grafana.URL, opts...)
 	}
 	return s, nil
+}
+
+func buildPerses(cfg config.Config) (scanner.Scanner, error) {
+	return perses.New(cfg.Perses.Dashboards...), nil
 }
 
 func buildQueryLog(cfg config.Config) (scanner.Scanner, error) {

@@ -186,3 +186,47 @@ func mustOpen(t *testing.T, path string) *os.File {
 	t.Cleanup(func() { _ = f.Close() })
 	return f
 }
+
+// A Perses dashboard in the config is scanned with the real scanner, and its
+// panels show up as consumers in the graph.
+func TestScanPersesFromConfig(t *testing.T) {
+	dashboards, err := filepath.Abs(filepath.Join("..", "..", "testdata", "corpus", "perses", "http.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "telesift.yaml")
+	body := "perses:\n  dashboards:\n    - " + filepath.ToSlash(dashboards) + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	graphPath := filepath.Join(dir, "graph.json")
+	if _, err := run(t, "scan", "--config", path, "--graph-out", graphPath); err != nil {
+		t.Fatal(err)
+	}
+	g, err := graph.ReadJSON(mustOpen(t, graphPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]bool{}
+	for _, c := range g.Consumers() {
+		if c.Source != "perses" {
+			t.Errorf("consumer %s from %s", c.ID, c.Source)
+		}
+		ids[c.ID] = true
+	}
+	for _, want := range []string{"perses:checkout/http/rate", "perses:checkout/http/latency", "perses:payments/grpc/up"} {
+		if !ids[want] {
+			t.Errorf("missing panel %s in %v", want, ids)
+		}
+	}
+}
+
+// --perses works without a config file and fails closed on a missing file.
+func TestScanPersesFlag(t *testing.T) {
+	t.Chdir(t.TempDir())
+	_, err := run(t, "scan", "--perses", "missing.yaml")
+	if err == nil || !strings.Contains(err.Error(), "perses") {
+		t.Fatalf("missing dashboard: %v", err)
+	}
+}

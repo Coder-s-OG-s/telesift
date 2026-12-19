@@ -19,6 +19,7 @@ var sourceBuilders = struct {
 	prometheus func(config.Config) (inventory.Inventory, error)
 	rules      func(config.Config) (scanner.Scanner, error)
 	grafana    func(config.Config) (scanner.Scanner, error)
+	perses     func(config.Config) (scanner.Scanner, error)
 	queryLog   func(config.Config) (scanner.Scanner, error)
 	sloth      func(config.Config) (scanner.Scanner, error)
 	openslo    func(config.Config) (scanner.Scanner, error)
@@ -26,6 +27,7 @@ var sourceBuilders = struct {
 	prometheus: buildPrometheus,
 	rules:      buildRules,
 	grafana:    buildGrafana,
+	perses:     buildPerses,
 	queryLog:   buildQueryLog,
 	sloth:      buildSloth,
 	openslo:    buildOpenSLO,
@@ -71,6 +73,7 @@ func sources(cfg *config.Config) (inventory.Inventory, []scanner.Scanner, error)
 		// API as well, so alerts that only live on the server still count.
 		{"rules", len(cfg.Rules.Files) > 0 || cfg.Prometheus.URL != "", sourceBuilders.rules},
 		{"grafana", cfg.Grafana.URL != "" || len(cfg.Grafana.Dashboards) > 0, sourceBuilders.grafana},
+		{"perses", len(cfg.Perses.Dashboards) > 0, sourceBuilders.perses},
 		{"query log", cfg.QueryLog.File != "", sourceBuilders.queryLog},
 		{"sloth", len(cfg.SLOs.Sloth) > 0, sourceBuilders.sloth},
 		{"openslo", len(cfg.SLOs.OpenSLO) > 0, sourceBuilders.openslo},

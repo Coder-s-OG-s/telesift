@@ -29,6 +29,7 @@ type Config struct {
 	Prometheus Prometheus `json:"prometheus"`
 	Rules      Rules      `json:"rules"`
 	Grafana    Grafana    `json:"grafana"`
+	Perses     Perses     `json:"perses"`
 	QueryLog   QueryLog   `json:"queryLog"`
 	SLOs       SLOs       `json:"slos"`
 	Recommend  Recommend  `json:"recommend"`
@@ -52,6 +53,12 @@ type Grafana struct {
 	Dashboards []string `json:"dashboards"`
 	TokenFile  string   `json:"tokenFile"`
 	TokenEnv   string   `json:"tokenEnv"`
+}
+
+// Perses lists Perses dashboard files and globs. A directory is walked for
+// .yaml, .yml and .json files.
+type Perses struct {
+	Dashboards []string `json:"dashboards"`
 }
 
 // QueryLog is a Prometheus query_log_file.
@@ -85,6 +92,7 @@ type Overrides struct {
 	GrafanaDashboards []string
 	GrafanaTokenFile  string
 	GrafanaTokenEnv   string
+	PersesDashboards  []string
 	QueryLogFile      string
 	QueryLogSince     string
 	Sloth             []string
@@ -182,6 +190,9 @@ func apply(cfg *Config, over Overrides) {
 	if over.GrafanaTokenEnv != "" {
 		cfg.Grafana.TokenEnv = over.GrafanaTokenEnv
 	}
+	if len(over.PersesDashboards) > 0 {
+		cfg.Perses.Dashboards = append([]string(nil), over.PersesDashboards...)
+	}
 	if over.QueryLogFile != "" {
 		cfg.QueryLog.File = over.QueryLogFile
 	}
@@ -213,6 +224,7 @@ func validate(cfg *Config) error {
 	add("queryLog.since", checkSince(cfg))
 	addList(&errs, "rules.files", cfg.Rules.Files)
 	addList(&errs, "grafana.dashboards", cfg.Grafana.Dashboards)
+	addList(&errs, "perses.dashboards", cfg.Perses.Dashboards)
 	addList(&errs, "slos.sloth", cfg.SLOs.Sloth)
 	addList(&errs, "slos.openslo", cfg.SLOs.OpenSLO)
 	for i, entry := range cfg.Recommend.Protect {
