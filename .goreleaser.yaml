@@ -1,0 +1,62 @@
+# GoReleaser v2 config. A pushed v* tag runs .github/workflows/release.yml,
+# which builds telesift for every target below and publishes a GitHub
+# release with the archives and a checksums file.
+#
+# Try it locally without publishing:
+#   goreleaser release --snapshot --clean
+version: 2
+
+project_name: telesift
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: telesift
+    main: ./cmd/telesift
+    binary: telesift
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    # Same variables as the Makefile, so `telesift version` prints the tag,
+    # the commit and the build date.
+    ldflags:
+      - -s -w
+      - -X github.com/Coder-s-OG-s/telesift/internal/version.Version={{ .Tag }}
+      - -X github.com/Coder-s-OG-s/telesift/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/Coder-s-OG-s/telesift/internal/version.Date={{ .Date }}
+    # Reproducible builds: file times come from the commit, not the clock.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: telesift
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs"
+      - "^test"
+      - "^chore"
+      - "^ci"
+      - "^style"
+
+release:
+  # Tags such as v0.1.0-rc.1 are marked as pre-releases.
+  prerelease: auto
