@@ -70,3 +70,24 @@ func TestReadJSONErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestJSONKeepsMetricType(t *testing.T) {
+	g := New()
+	g.AddMetric(Metric{Name: "http_requests_total", Type: TypeCounter, Series: 3})
+	g.AddMetric(Metric{Name: "untyped", Series: 1})
+
+	var buf bytes.Buffer
+	if err := g.WriteJSON(&buf); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(buf.String(), `"type"`) != 1 {
+		t.Errorf("an unknown type should be omitted:\n%s", buf.String())
+	}
+	got, err := ReadJSON(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := got.Metric("http_requests_total"); m.Type != TypeCounter {
+		t.Errorf("type after round trip = %q, want counter", m.Type)
+	}
+}

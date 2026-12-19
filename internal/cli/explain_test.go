@@ -13,7 +13,7 @@ import (
 func writeGraph(t *testing.T) string {
 	t.Helper()
 	g := graph.New()
-	g.AddMetric(graph.Metric{Name: "http_requests_total", Series: 100, Labels: map[string]int64{"pod": 50, "code": 5}})
+	g.AddMetric(graph.Metric{Name: "http_requests_total", Type: graph.TypeCounter, Series: 100, Labels: map[string]int64{"pod": 50, "code": 5}})
 	g.AddMetric(graph.Metric{Name: "unused_metric", Series: 7})
 	g.AddMetric(graph.Metric{Name: "up", Series: 3})
 	for _, c := range []graph.Consumer{
@@ -52,6 +52,7 @@ func TestExplainUsedMetric(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
+		"Type:      counter",
 		"Series:    100",
 		"Consumers: 2",
 		"promrules:alerts.yaml/http/HighErrorRate  alert_rule  promrules  code",
