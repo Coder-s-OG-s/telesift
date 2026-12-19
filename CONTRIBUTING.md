@@ -43,6 +43,7 @@ You need:
 git clone https://github.com/Coder-s-OG-s/telesift.git
 cd telesift
 make check    # vet, lint, test and format check: the same as CI
+make vulncheck  # known vulnerabilities in dependencies (needs govulncheck and jq)
 make build    # builds bin/telesift
 ./bin/telesift version
 ```
