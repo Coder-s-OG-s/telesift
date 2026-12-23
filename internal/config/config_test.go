@@ -142,3 +142,46 @@ func TestLoadMissingFile(t *testing.T) {
 		t.Fatal(ferr)
 	}
 }
+
+func TestLoadPerses(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "telesift.yaml")
+	body := "perses:\n  dashboards:\n    - ./perses/*.yaml\n    - ./more/**/*.json\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path, Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(cfg.Perses.Dashboards, ",") != "./perses/*.yaml,./more/**/*.json" {
+		t.Fatalf("perses: %#v", cfg.Perses.Dashboards)
+	}
+
+	// --perses replaces the file's list.
+	cfg, err = Load(path, Overrides{PersesDashboards: []string{"./other.yaml"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Perses.Dashboards) != 1 || cfg.Perses.Dashboards[0] != "./other.yaml" {
+		t.Fatalf("override: %#v", cfg.Perses.Dashboards)
+	}
+
+	// An empty entry is named by its field path.
+	if err := os.WriteFile(path, []byte("perses:\n  dashboards: [\"\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path, Overrides{}); err == nil || !strings.Contains(err.Error(), "perses.dashboards[0]") {
+		t.Fatalf("empty entry: %v", err)
+	}
+}
+
+func TestLoadExampleFile(t *testing.T) {
+	cfg, err := Load(filepath.Join("..", "..", "examples", "telesift.yaml"), Overrides{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Perses.Dashboards) == 0 {
+		t.Fatal("examples/telesift.yaml has no perses dashboards")
+	}
+}

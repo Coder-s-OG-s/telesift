@@ -36,6 +36,7 @@ telesift is pre-alpha: flags and output formats may still change.`,
 	flags.StringArrayVar(&over.GrafanaDashboards, "dashboard", nil, "Grafana dashboard file or glob (repeatable, overrides the config file)")
 	flags.StringVar(&over.GrafanaTokenFile, "grafana-token-file", "", "file containing the Grafana service account token")
 	flags.StringVar(&over.GrafanaTokenEnv, "grafana-token-env", "", "environment variable holding the Grafana token")
+	flags.StringArrayVar(&over.PersesDashboards, "perses", nil, "Perses dashboard file or glob (repeatable, overrides the config file)")
 	flags.StringVar(&over.QueryLogFile, "query-log", "", "Prometheus query log file (overrides the config file)")
 	flags.StringVar(&over.QueryLogSince, "query-log-since", "", "how far back to read the query log, as a Go duration")
 	flags.StringArrayVar(&over.Sloth, "sloth", nil, "Sloth spec file or glob (repeatable, overrides the config file)")
