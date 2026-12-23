@@ -64,6 +64,9 @@ func explain(w io.Writer, g *graph.Graph, metric string) error {
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Metric:    %s\n", metric)
+	if inInventory && m.Type != "" {
+		fmt.Fprintf(&b, "Type:      %s\n", m.Type)
+	}
 	if inInventory {
 		fmt.Fprintf(&b, "Series:    %d\n", m.Series)
 	} else {

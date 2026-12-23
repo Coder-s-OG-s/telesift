@@ -283,6 +283,14 @@ func (inv *Inventory) Collect(ctx context.Context) ([]graph.Metric, error) {
 		return nil, err
 	}
 
+	// Types are a nice-to-have: if the metadata API fails, every metric
+	// keeps an unknown type and the inventory still succeeds.
+	if types, err := inv.fetchMetadata(ctx); err == nil {
+		for i := range metrics {
+			metrics[i].Type = metricType(metrics[i].Name, types)
+		}
+	}
+
 	// Sort metrics deterministically by name.
 	sort.Slice(metrics, func(i, j int) bool {
 		return metrics[i].Name < metrics[j].Name
