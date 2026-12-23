@@ -8,7 +8,7 @@ LDFLAGS := -s -w \
 	-X $(PKG)/internal/version.Commit=$(COMMIT) \
 	-X $(PKG)/internal/version.Date=$(DATE)
 
-.PHONY: all build test cover fmt vet lint tidy check clean demo demo-scan demo-down release-snapshot
+.PHONY: all build test cover fmt vet lint tidy vulncheck check clean demo demo-scan demo-down release-snapshot
 
 all: check build
 
@@ -36,6 +36,10 @@ vet:
 ## lint: run golangci-lint (install: https://golangci-lint.run/welcome/install/)
 lint:
 	golangci-lint run
+
+## vulncheck: report known vulnerabilities (install: go install golang.org/x/vuln/cmd/govulncheck@v1.7.0, needs jq)
+vulncheck:
+	bash hack/govulncheck.sh
 
 ## tidy: tidy go.mod and go.sum
 tidy:
