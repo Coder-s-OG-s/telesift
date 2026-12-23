@@ -33,7 +33,7 @@ var sourceBuilders = struct {
 	openslo:    buildOpenSLO,
 }
 
-func runScan(ctx context.Context, out io.Writer, cfg *config.Config, graphOut, format string) error {
+func runScan(ctx context.Context, out io.Writer, cfg *config.Config, graphOut, format string, estimate bool) error {
 	parsed, err := report.ParseFormat(format)
 	if err != nil {
 		return err
@@ -47,6 +47,8 @@ func runScan(ctx context.Context, out io.Writer, cfg *config.Config, graphOut, f
 		Scanners:  scanners,
 		Protect:   cfg.Recommend.Protect,
 		GraphOut:  graphOut,
+
+		EstimateLabelSavings: estimate,
 	}, out, parsed)
 }
 
