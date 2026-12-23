@@ -23,7 +23,7 @@ Thanks for helping. telesift is new, so this is the best time to shape it, and c
 
 ## Ways to contribute
 
-- **Write a scanner** for a dashboard tool, rule format, SLO format or query log we don't support yet. See [Writing a scanner](#writing-a-scanner).
+- **Write a scanner** for a dashboard tool, rule format, SLO format or query log we don't support yet. See [docs/writing-a-scanner.md](docs/writing-a-scanner.md) for a worked example.
 - **Add to the test corpus** in `testdata/corpus/`. Real dashboards and rules with tricky PromQL make the tool safer.
 - **Write an emitter** for another output format, for example Prometheus relabel configs or Fluent Bit filters.
 - **Try to break it.** A case where telesift calls something unused when it isn't is the most valuable bug report we can get.
@@ -134,6 +134,8 @@ git push --force-with-lease
 A maintainer will review your pull request. Expect questions: they are about the code, never about you.
 
 ## Writing a scanner
+
+[docs/writing-a-scanner.md](docs/writing-a-scanner.md) walks through a complete scanner, from the code to the corpus test and `telesift.yaml`. The short version:
 
 A scanner implements `scanner.Scanner` from `pkg/scanner`:
 
