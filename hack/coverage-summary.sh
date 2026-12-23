@@ -19,21 +19,43 @@ echo "| --- | ---: | ---: |"
 
 # Each profile line after the "mode:" header is
 #   <file>:<start>,<end> <statements> <hit count>
-# Sum statements per package, counting those with a non-zero hit count.
+# Deduplicate exact (file, start, end) blocks so repeated entries are not
+# double-counted, and count a block as covered if any entry has hits > 0.
 awk -v module="$module/" '
 	NR == 1 { next }
 	{
-		file = $1
-		sub(/:.*/, "", file)
-		pkg = file
-		sub(/\/[^\/]*$/, "", pkg)
-		sub("^" module, "", pkg)
-		stmts[pkg] += $2
-		if ($3 > 0) covered[pkg] += $2
+		sub(/\r$/, "")
+		if ($0 == "") next
+		hits = $NF + 0
+		count = $(NF - 1) + 0
+		key = $0
+		sub(/[[:space:]]+[0-9]+[[:space:]]+[0-9]+[[:space:]]*$/, "", key)
+		if (!(key in block_stmts)) {
+			block_stmts[key] = count
+			block_hit[key] = (hits > 0 ? 1 : 0)
+		} else {
+			if (block_stmts[key] != count) {
+				printf "error: conflicting statement counts for %s (%d vs %d)\n", key, block_stmts[key], count > "/dev/stderr"
+				failed = 1
+				exit 1
+			}
+			if (hits > 0) block_hit[key] = 1
+		}
 	}
 	END {
+		if (failed) exit 1
+		for (key in block_stmts) {
+			file = key
+			sub(/:[0-9]+\.[0-9]+,[0-9]+\.[0-9]+$/, "", file)
+			pkg = file
+			sub(/\/[^\/]*$/, "", pkg)
+			sub("^" module, "", pkg)
+			stmts[pkg] += block_stmts[key]
+			if (block_hit[key]) covered[pkg] += block_stmts[key]
+		}
 		for (p in stmts) {
-			printf "| `%s` | %d | %.1f%% |\n", p, stmts[p], 100 * covered[p] / stmts[p]
+			pct = (stmts[p] > 0) ? (100 * covered[p] / stmts[p]) : 0
+			printf "| `%s` | %d | %.1f%% |\n", p, stmts[p], pct
 		}
 	}
 ' "$profile" | sort
